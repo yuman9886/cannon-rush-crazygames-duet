@@ -1,6 +1,6 @@
 # Cannon Rush 표지용 Gemini 프롬프트
 
-첨부: gemini-reference-sheet.png (게임 속 대포, 게이트, 아군, 적군, 보스)
+첨부: gemini-reference-sheet.png (캐릭터 디자인) + 비율별 layout-*.png (배치 스케치)
 제목 로고는 Gemini에 넣지 않고 기존 로고(home-logo-en)를 나중에 합성합니다.
 
 ## 공통 스타일 (모든 프롬프트 앞에 붙임)
@@ -8,11 +8,18 @@ Use the attached reference sheet for character and prop designs and match them c
 Style: polished mobile game key art, hand-painted 2.5D cartoon fantasy, bold clean dark outlines, chunky readable shapes, glossy metal with gold trim, bright saturated colors, crisp sharp details, cinematic rim lighting, high contrast. Fewer, larger, clearly drawn characters in front; the crowd behind them made of clean repeated silhouettes, not a smudgy mass.
 Avoid: symmetrical static layout, a night or foggy scene, muddy dark colors, tiny unreadable figures, melted or merged soldiers, extra limbs, painterly blur, photorealism. No text, letters, numbers, UI, icons, watermark or border.
 
-## 가로 16:9
-Scene: a dynamic diagonal composition from lower left to upper right. Lower-left foreground: the blue royal cannon seen from a low three-quarter angle behind it, large (about 30% of the frame), firing a glowing cyan cannonball with a bright muzzle flash. Center: the stone-and-gold gate arch filled with a swirling blue magic portal; where the cannonball passes through, a flood of dozens of identical blue knights bursts out and charges forward, clearly multiplying. Right side: a red army of armored soldiers and a werewolf charging back, led by the giant molten lava minotaur boss, roaring with its burning axe raised, about 40% of the frame height. Where the two armies clash: dust, sparks and flying debris. Background: a sunny canyon battlefield with a clear blue sky and a distant castle, simple and slightly soft so the action pops. Strong blue versus red-orange color contrast. Keep the upper-left third of the frame as clean bright sky with nothing important in it, for a logo. Aspect ratio 16:9, landscape.
+## 장면 공통 (v2: 대포 뒤 시점, 병사 뒷모습)
+Also attached is a rough layout sketch. Follow its placement exactly, but not its flat shapes or colors: the dark blue block with wheels is the cannon seen from behind, the gray arch is the gate, the blue dots are blue knights seen from behind, the red dots are red enemy soldiers, the big dark shape is the lava minotaur boss, the cyan line is the cannonball's path, and the empty sky is space for a logo.
+Camera: third-person view from directly behind and slightly above the blue royal cannon, looking forward down the battlefield, the same camera as the game itself. We see the back of the cannon, with its barrel pointing away from us toward the gate.
+The gate arch stands between the cannon and the enemy and faces away from the camera: we see the back of the arch, and its swirling blue portal opens toward the enemy side. The glowing cyan cannonball flies away from us into the portal.
+On the far side of the gate, a growing flood of blue knights pours out of the portal and runs away from the camera toward the enemy. We see only their backs: blue capes, silver helmets with yellow plumes, shields on their backs. There are almost no knights between the cannon and the gate; the crowd becomes huge after the gate. Every blue knight faces away from the camera.
+At the far end of the battlefield, the red army and a werewolf charge toward the camera, led by the giant molten lava minotaur boss roaring with its burning axe raised. Only the red army and the boss face the camera. Sparks and dust where the armies meet. Sunny sky, simple background, strong blue versus red-orange contrast.
 
-## 세로 2:3
-Scene: a vertical composition looking up a battlefield road. Bottom center foreground: the blue royal cannon seen from a low angle behind it, large (about 30% of the frame height), firing a glowing cyan cannonball upward with a bright muzzle flash. Middle: the stone-and-gold gate arch filled with a swirling blue magic portal; a flood of dozens of identical blue knights bursts out of it and charges up the road, clearly multiplying. Upper right, below the top quarter: the giant molten lava minotaur boss roaring with its burning axe, with red armored soldiers and a werewolf charging down toward the blue army. Sparks and debris where they clash. Sunny sky, simple background. Strong blue versus red-orange contrast. Keep the top quarter of the frame as clean bright sky with nothing important in it, for a logo. Aspect ratio 2:3, portrait.
+## 가로 16:9 (layout-16x9.png)
+Layout: the cannon fills the lower-left corner, the gate stands in the middle ground left of center, the blue crowd flows from the gate toward the right, and the boss towers on the right side. Keep the upper-left third as clean bright sky with nothing important in it. Aspect ratio 16:9, landscape.
 
-## 정사각 1:1
-Scene: a tight, bold square composition. Lower left: the blue royal cannon, large, firing a glowing cyan cannonball with a bright muzzle flash. Center: the gate arch with a swirling blue portal, blue knights pouring out of it and multiplying. Right: the giant molten lava minotaur boss roaring with its burning axe raised, filling about half the frame height, a few red soldiers at its feet. Sunny sky, simple background. Strong blue versus red-orange contrast. Keep the top quarter of the frame as clean bright sky for a logo. Aspect ratio 1:1, square.
+## 세로 2:3 (layout-2x3.png)
+Layout: the cannon fills the bottom center, the gate stands in the center of the road ahead of it, the blue crowd flows up the road beyond the gate, and the red army with the boss waits at the top right. Keep the top fifth as clean bright sky with nothing important in it. Aspect ratio 2:3, portrait.
+
+## 정사각 1:1 (layout-1x1.png)
+Layout: the cannon fills the lower-left corner, the gate stands in the center, the blue crowd flows beyond it toward the right, and the boss towers on the right. Keep the top quarter as clean bright sky with nothing important in it. Aspect ratio 1:1, square.
