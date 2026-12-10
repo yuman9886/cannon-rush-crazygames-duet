@@ -1,4 +1,5 @@
 import type { SaveData } from './stages';
+import { storeRemove } from './storage';
 
 const DEV_SANDBOX_KEY = 'cannon_rush_dev_sandbox_v1';
 const DEV_BACKUP_KEY = 'cannon_rush_dev_backup_v1';
@@ -103,5 +104,6 @@ export function clearAllLocalData(saveKey: string): void {
   ];
   for (const k of keys) {
     removeKey(k);
+    storeRemove(k);
   }
 }

@@ -162,8 +162,15 @@ import {
   cgRequestBanner,
   cgClearBanner,
   isCgAdActive,
+  isCgDataActive,
 } from './game/crazySdk';
-import { setAdLifecycleHooks } from './game/ads';
+import {
+  setAdLifecycleHooks,
+  isRewardedAdAvailable,
+  onRewardedAvailabilityChange,
+  requestMidgameAd,
+} from './game/ads';
+import { storeGet, storeSet, storeRemove, migrateLocalProgressToCg } from './game/storage';
 
 let pendingUpdateVer: string | null = null;
 let updateReloading = false;
@@ -241,8 +248,13 @@ const SKILL_ICON_FILE: Record<SkillKey, string> = {
 };
 
 const isDevAdSim = (): boolean => isDevUrlFlag() || isDevSandbox();
+/** Rewarded offers are shown only while an ad can actually be served (never a button that does nothing). */
+const canShowRewarded = (): boolean => isRewardedAdAvailable(isDevAdSim());
 
 let S: SaveData = loadSave();
+// Battles wait until the CrazyGames SDK init settles (max 2.5s), so cloud progress is loaded first.
+let sdkSettled = false;
+let startAfterSdk = false;
 // Final mute = player toggle OR CrazyGames platform mute OR an ad currently playing.
 let cgPlatformMuted = false;
 let adAudioMuted = false;
@@ -730,18 +742,20 @@ function renderGemModal(st: PowerGemSyncResult): void {
   const soonTag = $id('gemAdSoonTag');
   if (adBtn) {
     const isFull = st.gems >= MAX_POWER_GEMS;
+    const adOk = AD_REWARD_ENABLED && canShowRewarded();
     const labelSpan = adBtn.firstElementChild as HTMLElement | null;
     if (labelSpan) {
       labelSpan.textContent = isFull
         ? '✅ Already full'
-        : `📺 Watch ad to refill (${MAX_POWER_GEMS}/${MAX_POWER_GEMS})`;
+        : adOk
+          ? `📺 Watch ad to refill (${MAX_POWER_GEMS}/${MAX_POWER_GEMS})`
+          : `📺 Ads unavailable · refill in the Shop with ${SHOP_GEM_REFILL_RUBY} Royal Rubies`;
     }
-    adBtn.className = isFull ? 'b-off gem-ad-btn' : 'b-emerald gem-ad-btn';
-    adBtn.disabled = isFull;
+    adBtn.className = isFull || !adOk ? 'b-off gem-ad-btn' : 'b-emerald gem-ad-btn';
+    adBtn.disabled = isFull || !adOk;
   }
   if (soonTag) {
-    const showSoon = !AD_REWARD_ENABLED && !isDevAdSim() && st.gems < MAX_POWER_GEMS;
-    soonTag.classList.toggle('hidden', !showSoon);
+    soonTag.classList.add('hidden');
   }
 }
 
@@ -1410,7 +1424,8 @@ function syncDoubleGoldBtn(): void {
     btn.textContent = '✅ 2× Gold claimed!';
     return;
   }
-  const canShow = lastWin && lastWinGoldTotal > 0 && S.dailyDoubleGoldCnt < DAILY_DOUBLE_GOLD_MAX;
+  const canShow =
+    lastWin && lastWinGoldTotal > 0 && S.dailyDoubleGoldCnt < DAILY_DOUBLE_GOLD_MAX && canShowRewarded();
   btn.className = canShow ? 'b-gold' : 'b-gold hidden';
   btn.disabled = !canShow;
   if (canShow) {
@@ -1448,7 +1463,26 @@ function startReviveTimer(): void {
   }, 100);
 }
 
+// CrazyGames ad rules: an out-of-lives ad must not be offered on every death, and between two stages
+// either a midgame ad or a rewarded "keep playing" offer may appear, never both.
+const REVIVE_OFFER_GAP_MS = 3 * 60_000;
+let lastReviveOfferAt = 0;
+let reviveOfferedThisBattle = false;
+
+function canOfferRevive(): boolean {
+  if (isDevAdSim()) return true;
+  if (!canShowRewarded()) return false;
+  return Date.now() - lastReviveOfferAt >= REVIVE_OFFER_GAP_MS;
+}
+
 function showReviveOffer(info: ReviveOfferInfo): void {
+  if (!canOfferRevive()) {
+    // No offer this time: end the battle as a normal defeat (deferred out of the scene callback).
+    window.setTimeout(() => battleScene.declineRevive(), 0);
+    return;
+  }
+  lastReviveOfferAt = Date.now();
+  reviveOfferedThisBattle = true;
   hideIconPopover();
   $id('pauseModal')?.classList.add('hidden');
   setText(
@@ -1965,8 +1999,9 @@ function renderDailyModal(): void {
   const lock = !st.canClaim || dailyCheckinBusy;
   if (b1) b1.disabled = lock;
   if (b2) {
-    b2.disabled = lock || !AD_REWARD_ENABLED;
-    b2.classList.toggle('hidden', !AD_REWARD_ENABLED);
+    const adOk = AD_REWARD_ENABLED && canShowRewarded();
+    b2.disabled = lock || !adOk;
+    b2.classList.toggle('hidden', !adOk);
   }
 
   const list = $id('dailyQuestList');
@@ -2102,11 +2137,12 @@ function renderShopModal(): void {
     body.innerHTML = heroCard('lancer', LANCER_RUBY_COST, 'Boss & elite breaker') + heroCard('bannerman', BANNERMAN_RUBY_COST, 'Army cloning · prop synergy');
   } else {
     const used = Math.min(SHOP_FREE_RUBY_DAILY_MAX, S.dailyRubyAdCnt);
-    const adLeft = used < SHOP_FREE_RUBY_DAILY_MAX && AD_REWARD_ENABLED;
+    const adOk = AD_REWARD_ENABLED && canShowRewarded();
+    const adLeft = used < SHOP_FREE_RUBY_DAILY_MAX && adOk;
     const gemFull = S.powerGems >= MAX_POWER_GEMS;
     const canGem = !gemFull && S.rubies >= SHOP_GEM_REFILL_RUBY;
     body.innerHTML = `
-      <div class="shop-item"><span style="font-size:20px">📺</span><div class="shop-item-main"><div>Free Royal Rubies (+${SHOP_FREE_RUBY_AMT} ${RUBY_IC} · ${used}/${SHOP_FREE_RUBY_DAILY_MAX} today)</div><div class="shop-item-sub">Granted right after the ad · resets daily at midnight</div></div><button type="button" class="${adLeft && !shopRubyAdBusy ? 'b-gold' : 'b-off'}" data-shop-ruby-ad="1"${adLeft && !shopRubyAdBusy ? '' : ' disabled'}>${adLeft ? '📺 Get' : 'Used up'}</button></div>
+      <div class="shop-item"><span style="font-size:20px">📺</span><div class="shop-item-main"><div>Free Royal Rubies (+${SHOP_FREE_RUBY_AMT} ${RUBY_IC} · ${used}/${SHOP_FREE_RUBY_DAILY_MAX} today)</div><div class="shop-item-sub">Granted right after the ad · resets daily at midnight</div></div><button type="button" class="${adLeft && !shopRubyAdBusy ? 'b-gold' : 'b-off'}" data-shop-ruby-ad="1"${adLeft && !shopRubyAdBusy ? '' : ' disabled'}>${adLeft ? '📺 Get' : adOk ? 'Used up' : 'Ads unavailable'}</button></div>
       <div class="shop-item"><span style="font-size:20px">💎</span><div class="shop-item-main"><div>Instant Power Gem refill (${S.powerGems}/${MAX_POWER_GEMS})</div><div class="shop-item-sub">${SHOP_GEM_REFILL_RUBY} Royal Rubies → ${MAX_POWER_GEMS}/${MAX_POWER_GEMS} instantly</div></div><button type="button" class="${canGem ? 'b-red' : 'b-off'}" data-shop-gem="1"${canGem ? '' : ' disabled'}>${gemFull ? 'Full' : `${RUBY_IC} ${SHOP_GEM_REFILL_RUBY}`}</button></div>
     `;
   }
@@ -2298,7 +2334,7 @@ let pendingGimmickKeys: GimmickTipKey[] = [];
 
 function loadHiddenGimmicks(): Set<GimmickTipKey> {
   try {
-    const raw = localStorage.getItem(HIDE_GIMMICK_KEY);
+    const raw = storeGet(HIDE_GIMMICK_KEY);
     if (raw) {
       const arr = JSON.parse(raw);
       if (Array.isArray(arr)) {
@@ -2328,7 +2364,7 @@ function loadHiddenGimmicks(): Set<GimmickTipKey> {
 function saveHiddenGimmicks(set: Set<GimmickTipKey>): void {
   memHiddenGimmicks = Array.from(set);
   try {
-    localStorage.setItem(HIDE_GIMMICK_KEY, JSON.stringify(memHiddenGimmicks));
+    storeSet(HIDE_GIMMICK_KEY, JSON.stringify(memHiddenGimmicks));
   } catch {
     // ignore storage errors
   }
@@ -2898,6 +2934,8 @@ function launchBattleNow(): void {
 }
 
 let adRefillBusy = false;
+const MIDGAME_MIN_UNLOCKED = 3;
+let midgameBusy = false;
 
 const actions: Record<string, () => void> = {
   adRevive: () => {
@@ -3129,7 +3167,7 @@ const actions: Record<string, () => void> = {
   resetGimmickTips: () => {
     memHiddenGimmicks = [];
     try {
-      localStorage.removeItem(HIDE_GIMMICK_KEY);
+      storeRemove(HIDE_GIMMICK_KEY);
     } catch {
       // ignore storage errors
     }
@@ -3416,6 +3454,12 @@ const actions: Record<string, () => void> = {
     applyAppUpdate(pendingUpdateVer, true);
   },
   startGame: () => {
+    if (!sdkSettled) {
+      // Wait for the CrazyGames SDK (max 2.5s) so cloud progress is loaded before a battle starts.
+      startAfterSdk = true;
+      return;
+    }
+    reviveOfferedThisBattle = false;
     if (pendingUpdateVer && !S.gemPending && !isAutoReloadBlocked(pendingUpdateVer)) {
       triggerSafeAutoReload(pendingUpdateVer);
       return;
@@ -3566,7 +3610,20 @@ const actions: Record<string, () => void> = {
     lastWin = false;
     if (won) S.stage = Math.min(S.unlocked, S.stage + 1);
     save();
-    actions.startGame();
+    // Midgame ad at the natural break between stages: not in the first stages, and not when a
+    // rewarded revive was offered in the battle that just ended. The SDK limits it to one per 3 min.
+    const offerMidgame = !reviveOfferedThisBattle && S.unlocked >= MIDGAME_MIN_UNLOCKED;
+    reviveOfferedThisBattle = false;
+    if (!offerMidgame) {
+      actions.startGame();
+      return;
+    }
+    if (midgameBusy) return;
+    midgameBusy = true;
+    void requestMidgameAd().finally(() => {
+      midgameBusy = false;
+      actions.startGame();
+    });
   },
   modalUpgrade: () => {
     lastWin = false;
@@ -4276,12 +4333,50 @@ setAdLifecycleHooks({
   onAdUnavailable: () => showToast('📺 No ad available right now. Please try again later.'),
 });
 let adPausedBattle = false;
+// After the SDK is ready, progress lives in the CrazyGames Data module (the player's account).
+// Older local saves are copied in once; then the save is reloaded from the account.
+function reloadProgressFromCloud(): void {
+  if (!isCgDataActive() || isDevSandbox()) return;
+  migrateLocalProgressToCg();
+  S = loadSave();
+  if (S.gemPending) {
+    settlePendingGem(S);
+  } else {
+    syncPowerGems(S);
+  }
+  syncDailyReset(S);
+  if (!S.rubyRetroGranted) {
+    S.rubies += totalStars(S) * 10;
+    S.rubyRetroGranted = true;
+  }
+  save();
+  applyAudioMute();
+  if (sceneReady && !isInBattle()) battleScene.startDemo(S.stage);
+}
+
+onRewardedAvailabilityChange(() => {
+  syncUI();
+  syncDoubleGoldBtn();
+});
+
 void initCrazySdk((muted) => {
   cgPlatformMuted = muted;
   applyAudioMute();
 }).then(() => {
   if (!sceneReady) cgLoadingStart();
+  try {
+    reloadProgressFromCloud();
+  } catch {
+    // keep the local save if anything goes wrong
+  }
+  sdkSettled = true;
   syncPcSidePanels();
+  syncUI();
+  syncDevUI();
+  if (startAfterSdk) {
+    startAfterSdk = false;
+    actions.startGame();
+  }
 });
 
 showPortal();

@@ -1,5 +1,6 @@
 import type { CannonSkinId, SoldierThemeId, ProfileFrameId } from './shop';
 import { CANNON_SKIN_IDS, SOLDIER_THEME_IDS, PROFILE_FRAME_IDS } from './shop';
+import { storeGet, storeSet } from './storage';
 export const W = 420;
 export const H = 760;
 export const MAP_TOP = 118;
@@ -1210,7 +1211,7 @@ export function loadSave(): SaveData {
   try {
     let rawStr: string | null = null;
     try {
-      rawStr = localStorage.getItem(SAVE_KEY);
+      rawStr = storeGet(SAVE_KEY);
     } catch {
       rawStr = mem[SAVE_KEY] ?? null;
     }
@@ -1409,7 +1410,7 @@ export function writeSave(s: SaveData): void {
   const str = JSON.stringify(s);
   mem[SAVE_KEY] = str;
   try {
-    localStorage.setItem(SAVE_KEY, str);
+    storeSet(SAVE_KEY, str);
   } catch {
     // memory fallback already updated
   }

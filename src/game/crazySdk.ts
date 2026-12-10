@@ -30,6 +30,11 @@ interface CgSdk {
   ad?: {
     requestAd?: (type: CgAdType, cb: CgAdCallbacks) => void;
   };
+  data?: {
+    getItem?: (key: string) => string | null;
+    setItem?: (key: string, value: string) => void;
+    removeItem?: (key: string) => void;
+  };
   banner?: {
     requestBanner?: (opts: { id: string; width: number; height: number }) => Promise<void> | void;
     clearBanner?: (id: string) => void;
@@ -238,6 +243,40 @@ export function cgClearBanner(containerId: string): void {
   if (!sdk || !isCgSdkActive()) return;
   try {
     sdk.banner?.clearBanner?.(containerId);
+  } catch {
+    // ignore
+  }
+}
+
+/** Data module (cloud save): available after init in 'crazygames' and 'local' (QA tool) environments. */
+export function isCgDataActive(): boolean {
+  return isCgSdkActive() && typeof sdk?.data?.getItem === 'function' && typeof sdk?.data?.setItem === 'function';
+}
+
+export function cgDataGet(key: string): string | null {
+  if (!isCgDataActive()) return null;
+  try {
+    const v = sdk!.data!.getItem!(key);
+    return typeof v === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function cgDataSet(key: string, value: string): boolean {
+  if (!isCgDataActive()) return false;
+  try {
+    sdk!.data!.setItem!(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function cgDataRemove(key: string): void {
+  if (!isCgDataActive()) return;
+  try {
+    sdk!.data!.removeItem?.(key);
   } catch {
     // ignore
   }

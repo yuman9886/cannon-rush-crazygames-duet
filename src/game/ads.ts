@@ -1,7 +1,12 @@
 // Shared ad bridge.
-// AD_MODE 'crazygames' routes rewarded ads through the CrazyGames SDK v3 when it is available
-// ('crazygames' or 'local' environment). With no SDK (plain local dev) rewarded ads fall back to the
-// 3s simulated modal (#adSimModal). No midgame (interstitial) ads are used.
+// AD_MODE 'crazygames' routes rewarded and midgame ads through the CrazyGames SDK v3 when it is
+// available ('crazygames' or 'local' environment). With no SDK, rewarded ads fall back to the 3s
+// simulated modal (#adSimModal) only in dev builds or the dev sandbox; in a production build they are
+// reported as unavailable so the UI can hide them. Only ads requested through the SDK are ever shown.
+//
+// Availability: during CrazyGames Basic Launch (ads disabled), with an ad blocker or with no fill the
+// SDK answers adError. After an error, rewarded offers are hidden for REWARDED_RETRY_MS so that no
+// rewarded button stays clickable while it can do nothing.
 import { cgRequestAd, isCgSdkActive } from './crazySdk';
 
 export type AdPlacement = 'gem_refill' | 'battle_revive' | 'double_gold' | 'shop_ruby' | 'daily_checkin_2x';
@@ -9,6 +14,46 @@ export type AdPlacement = 'gem_refill' | 'battle_revive' | 'double_gold' | 'shop
 export const AD_MODE = 'crazygames' as 'crazygames' | 'simulated' | 'disabled';
 export const AD_SIM_DURATION_SEC = 3;
 export const AD_REWARD_ENABLED = AD_MODE !== 'disabled';
+
+const REWARDED_RETRY_MS = 5 * 60_000;
+/** Midgame ads are skipped this long after a rewarded ad, so ads are never chained. */
+const MIDGAME_AFTER_REWARDED_GAP_MS = 90_000;
+
+let rewardedOffUntil = 0;
+let lastRewardedAt = 0;
+const availabilityListeners = new Set<() => void>();
+
+/** Subscribe to rewarded-ad availability changes (e.g. to re-render ad buttons). */
+export function onRewardedAvailabilityChange(fn: () => void): void {
+  availabilityListeners.add(fn);
+}
+
+function notifyAvailability(): void {
+  for (const fn of availabilityListeners) {
+    try {
+      fn();
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+/**
+ * Whether rewarded offers (buttons, revive prompt) should be shown right now.
+ * Pass devSim=true in the dev sandbox to always allow the simulated modal.
+ */
+export function isRewardedAdAvailable(devSim = false): boolean {
+  if (AD_MODE === 'disabled') return false;
+  if (devSim || import.meta.env.DEV) return true;
+  if (AD_MODE === 'simulated') return true;
+  return isCgSdkActive() && Date.now() >= rewardedOffUntil;
+}
+
+function markRewardedUnavailable(): void {
+  rewardedOffUntil = Date.now() + REWARDED_RETRY_MS;
+  notifyAvailability();
+  window.setTimeout(notifyAvailability, REWARDED_RETRY_MS + 50);
+}
 
 export interface AdRewardResult {
   rewarded: boolean;
@@ -102,14 +147,60 @@ export async function requestRewardedAd(placement: AdPlacement, _devSim?: boolea
   try {
     if (AD_MODE === 'crazygames' && isCgSdkActive()) {
       const res = await runSdkAd('rewarded');
-      // adError (no fill, AdBlock, cancelled): restore state and never grant the reward.
-      if (res.ok) return { rewarded: true, reason: 'completed' };
+      // adError (ads disabled in Basic Launch, no fill, AdBlock): never grant the reward, and hide
+      // rewarded offers for a while so the buttons don't keep doing nothing.
+      if (res.ok) {
+        lastRewardedAt = Date.now();
+        return { rewarded: true, reason: 'completed' };
+      }
+      markRewardedUnavailable();
       lifecycle.onAdUnavailable?.();
       return { rewarded: false, reason: 'unavailable' };
     }
-    // Pure local test environment without the SDK: simulated placeholder modal.
-    return await runSimulatedAd(placement);
+    if (!isRewardedAdAvailable(_devSim)) {
+      lifecycle.onAdUnavailable?.();
+      return { rewarded: false, reason: 'unavailable' };
+    }
+    // Dev build / dev sandbox without the SDK: simulated placeholder modal.
+    const sim = await runSimulatedAd(placement);
+    if (sim.rewarded) lastRewardedAt = Date.now();
+    return sim;
   } finally {
+    adBusy = false;
+  }
+}
+
+let blockerEl: HTMLDivElement | null = null;
+
+function setUiBlocked(on: boolean): void {
+  if (on) {
+    if (!blockerEl) {
+      blockerEl = document.createElement('div');
+      blockerEl.id = 'adUiBlocker';
+      blockerEl.style.cssText = 'position:fixed;inset:0;z-index:9999;background:transparent;touch-action:none;';
+      blockerEl.addEventListener('pointerdown', (e) => e.preventDefault());
+    }
+    if (!blockerEl.isConnected) document.body.appendChild(blockerEl);
+  } else {
+    blockerEl?.remove();
+  }
+}
+
+/**
+ * Midgame (interstitial) ad at a natural break, e.g. between stages. Resolves when the game may go on:
+ * after the ad finishes, or right away on adError (including the SDK's 3-minute adCooldown, Basic
+ * Launch, no fill or AdBlock). The UI is blocked while the ad is requested and shown.
+ * Never shown without the SDK, and skipped shortly after a rewarded ad so ads are not chained.
+ */
+export async function requestMidgameAd(): Promise<void> {
+  if (AD_MODE !== 'crazygames' || !isCgSdkActive() || adBusy) return;
+  if (Date.now() - lastRewardedAt < MIDGAME_AFTER_REWARDED_GAP_MS) return;
+  adBusy = true;
+  setUiBlocked(true);
+  try {
+    await runSdkAd('midgame');
+  } finally {
+    setUiBlocked(false);
     adBusy = false;
   }
 }

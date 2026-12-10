@@ -1,4 +1,5 @@
 import { isDevSandbox } from './devMode';
+import { storeGet, storeSet } from './storage';
 
 // CrazyGames build: no third-party backend. Remote leaderboard / config requests are fully disabled
 // and only the local personal-best cache is used.
@@ -44,7 +45,7 @@ const memStore: Record<string, string> = {};
 
 function readStorage(key: string): string | null {
   try {
-    const v = localStorage.getItem(key);
+    const v = storeGet(key);
     if (v !== null) return v;
   } catch {
     // ignore storage access errors
@@ -55,7 +56,7 @@ function readStorage(key: string): string | null {
 function writeStorage(key: string, val: string): void {
   memStore[key] = val;
   try {
-    localStorage.setItem(key, val);
+    storeSet(key, val);
   } catch {
     // ignore storage access errors
   }
