@@ -8,7 +8,7 @@
 ## 제출 폼에서 고를 것
 - 화면 방향: 세로(Portrait). 데스크톱에서도 좌우 여백으로 플레이됩니다.
 - "Does your game save progress?": 켜기 (SDK Data 모듈로 저장).
-- 연령: PEGI 12 기준에 맞춤 (만화풍 전투, 유혈 표현 없음).
+- 연령: PEGI 12 기준에 맞는지 제출 전에 확인 (만화풍 전투 게임).
 
 ## 표지와 영상 (`store-assets/`)
 - 표지 3장: `cover-landscape-1920x1080.png`, `cover-portrait-800x1200.png`, `cover-square-800x800.png` (게임 아트로 만든 초안).
