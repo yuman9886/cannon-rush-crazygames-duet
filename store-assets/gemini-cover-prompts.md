@@ -23,3 +23,16 @@ Layout: the cannon fills the bottom center, the gate stands in the center of the
 
 ## 정사각 1:1 (layout-1x1.png)
 Layout: the cannon fills the lower-left corner, the gate stands in the center, the blue crowd flows beyond it toward the right, and the boss towers on the right. Keep the top quarter as clean bright sky with nothing important in it. Aspect ratio 1:1, square.
+
+## v3: 결과 이미지 수정 (Gemini 편집)
+### 편집 1: 게이트보다 앞에 나온 병사 지우기
+Edit this image. Remove every blue knight in the lower-right area that stands closer to the camera than the gate. All blue knights must be on the far side of the gate, each one smaller than the gate. Fill the cleared area with the same ground. Keep everything else exactly the same: camera angle, cannon, gate, portal, cannonball, the crowd beyond the gate, the enemy army, the boss, the colors and the art style.
+
+### 편집 2: 배경 채우기 (gemini-background-sheet.png 첨부)
+Edit this image using the attached sheet for the environment. Keep the camera angle, cannon, gate, portal, cannonball, knights, enemy army and boss exactly where they are. Replace the empty desert with the golden fortress battlefield from the sheet: the ground becomes a wide road of golden sandstone paving tiles with gold inlay lines, running from the cannon toward the enemy. Both sides of the road are lined with low sandstone fortress walls with gold-capped posts and round watchtowers, getting smaller with distance. At the far end, behind the boss, stands the dark stone enemy castle with red-roofed towers and long red banners, partly veiled by battle smoke. Keep the upper-left sky clean and bright with nothing important in it, for a logo. Same art style, crisp details.
+
+### 편집 3 (권장): 대포와 게이트를 게임 디자인으로 (gemini-reference-sheet.png 첨부)
+Edit this image using the attached reference sheet. Replace the cannon with the blue royal cannon from the sheet: blue body with gold bands, a glowing blue crystal on top and heavy dark wheels, in the same position, size and angle, seen from behind. Give the gate the same stone pillars with gold trim and gold-capped top as the gate arch in the sheet, keeping its position, size and the swirling blue portal. Keep everything else exactly the same.
+
+### 새로 뽑을 때 장면 공통 뒤에 추가 (gemini-background-sheet.png도 첨부)
+Setting: the golden fortress battlefield from the attached environment sheet. The ground is a wide road of golden sandstone paving tiles with gold inlay lines; both sides are lined with low sandstone fortress walls with gold-capped posts and round watchtowers; at the far end stands the dark stone enemy castle with red-roofed towers and red banners, partly veiled by battle smoke. No knight stands between the cannon and the gate.
