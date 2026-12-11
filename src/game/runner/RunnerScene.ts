@@ -296,12 +296,14 @@ export class RunnerScene extends Phaser.Scene {
       }
     }
 
-    // The boss at the end of the road. New art drops in by key; the lava behemoth stands in until then.
-    const pick = (keys: readonly string[]) => keys.find((k) => hasCustomAsset(k) && this.textures.exists(k)) ?? '';
-    this.bossKeys = { idle: pick(RUNNER_BOSS.idle), windup: pick(RUNNER_BOSS.windup), slam: pick(RUNNER_BOSS.slam) };
-    if (!this.bossKeys.idle) this.bossKeys.idle = this.fallbackBossTex();
-    if (!this.bossKeys.windup) this.bossKeys.windup = this.bossKeys.idle;
-    if (!this.bossKeys.slam) this.bossKeys.slam = this.bossKeys.windup;
+    // The boss at the end of the road.
+    const ok = (k: string) => hasCustomAsset(k) && this.textures.exists(k);
+    const set = RUNNER_BOSS.frameSets.find((f) => ok(f.idle) && ok(f.windup) && ok(f.slam));
+    if (set) this.bossKeys = { idle: set.idle, windup: set.windup, slam: set.slam };
+    else {
+      const k = this.fallbackBossTex();
+      this.bossKeys = { idle: k, windup: k, slam: k };
+    }
     this.boss = this.add.image(-300, -300, this.bossKeys.idle).setOrigin(0.5, 0.92);
     this.bossGfx = this.add.graphics().setDepth(46);
     this.bossLabel = this.add
@@ -917,8 +919,10 @@ export class RunnerScene extends Phaser.Scene {
       tilt = Math.min(0.5, this.bossDownT * 0.8);
     }
     const sc = base * 1.25 * p.s * breathe;
+    // Landing squash right after the slam, so a walk frame reused as the slam still reads as a hit.
+    const land = fighting && this.bossSlamT < 0.16 ? 1 - this.bossSlamT / 0.16 : 0;
     this.boss.setVisible(alpha > 0).setAlpha(alpha).setRotation(tilt);
-    this.boss.setPosition(p.x, p.y).setScale(sc).setDepth(9 + p.y / 100);
+    this.boss.setPosition(p.x, p.y).setScale(sc * (1 + 0.07 * land), sc * (1 - 0.08 * land)).setDepth(9 + p.y / 100);
     this.boss.setTint(fighting && this.bossSlamT < 0.12 ? 0xffd0a0 : 0xffffff);
 
     if (!this.gimmick || alpha <= 0) {

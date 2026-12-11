@@ -304,14 +304,15 @@ export function enemyLoss(g: EnemyGroup, unitPower: number, mods: GimmickMods): 
 /** Boss HP at the end of the road, in soldiers the army must spend to beat it. */
 /**
  * The boss that waits at the end of the Bonus Run road. Its HP is finaleGuards().
- * Art: the new keys are used once their files are in the asset manifest; until then
- * the lava behemoth frames stand in.
+ * Frames: idle walk, a rearing windup, and the slam (feet back down). The first set whose
+ * frames are all loaded is used; the lava behemoth is the stand-in.
  */
 export const RUNNER_BOSS = {
   name: 'Bastion Tortoise',
-  idle: ['actor-bastion-walk', 'actor-behemoth-walk'],
-  windup: ['actor-bastion-windup', 'actor-behemoth-windup-2'],
-  slam: ['actor-bastion-slam', 'actor-behemoth-slam'],
+  frameSets: [
+    { idle: 'actor-bastion-walk', windup: 'actor-bastion-rear', slam: 'actor-bastion-walk' },
+    { idle: 'actor-behemoth-walk', windup: 'actor-behemoth-windup-2', slam: 'actor-behemoth-slam' },
+  ],
   /** Seconds between shell slams during the fight (visual only; the HP race is unchanged). */
   slamEvery: 1.4,
 } as const;

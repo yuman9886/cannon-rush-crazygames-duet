@@ -31,6 +31,8 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-behemoth-windup-1', path: 'assets/units/boss-behemoth-windup-1.webp', displayH: 159 },
   { key: 'actor-behemoth-windup-2', path: 'assets/units/boss-behemoth-windup-2.webp', displayH: 168 },
   { key: 'actor-behemoth-slam', path: 'assets/units/boss-behemoth-slam.webp', displayH: 228 },
+  { key: 'actor-bastion-walk', path: 'assets/units/boss-bastion-walk.webp', displayH: 160 },
+  { key: 'actor-bastion-rear', path: 'assets/units/boss-bastion-rear.webp', displayH: 160 },
   { key: 'actor-summoner-walk', path: 'assets/units/boss-summoner-walk.webp', displayH: 82 },
   { key: 'actor-summoner-cast', path: 'assets/units/boss-summoner-cast.webp', displayH: 84 },
   { key: 'actor-golem-walk', path: 'assets/units/boss-golem-walk.webp', displayH: 164 },
