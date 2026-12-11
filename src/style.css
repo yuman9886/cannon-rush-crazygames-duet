@@ -3976,3 +3976,44 @@ button .ui-ic {
 .daily-btn .ui-ic {
   vertical-align: middle;
 }
+
+/* ───── Bonus Run (runner event) ───── */
+#runnerHud {
+  position: absolute;
+  left: 10px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 24;
+  display: flex;
+  gap: 6px;
+}
+
+.home-runner-btn {
+  display: block;
+  margin: 8px auto 0;
+  padding: 8px 20px;
+  font-size: 13px;
+  border-radius: 10px;
+  font-family: var(--font-display);
+  animation: runnerPulse 1.6s ease-in-out infinite;
+}
+
+.runner-cnt {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+}
+
+@keyframes runnerPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}

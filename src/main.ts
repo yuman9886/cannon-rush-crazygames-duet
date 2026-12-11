@@ -121,6 +121,9 @@ import {
 } from './game/shop';
 import type { CannonSkinId, SoldierThemeId, ProfileFrameId } from './game/shop';
 import { BattleScene } from './game/BattleScene';
+import { RunnerScene } from './game/runner/RunnerScene';
+import type { RunnerResult } from './game/runner/RunnerScene';
+import { GIMMICKS, isRunnerTicketStage, latestPassedTicketStage } from './game/runner/runnerData';
 import type { ReviveOfferInfo } from './game/types';
 import type {
   HudSnapshot,
@@ -850,6 +853,7 @@ function syncUI(): void {
   setText('portalStars', totalSt);
   setText('homeLatestBadge', `STAGE ${S.unlocked}`);
   setText('homePlayLabel', `PLAY STAGE ${S.unlocked}`);
+  syncRunnerButtons();
   const achBadgeEl = $id('achieveBadge');
   if (achBadgeEl) {
     const claimableCnt = countClaimableAchieves(S);
@@ -865,6 +869,7 @@ function syncUI(): void {
   const muteIcon = S.muted ? '🔇' : '🔊';
   setText('btnLobbyMute', muteIcon);
   setText('btnHudMute', muteIcon);
+  setText('btnRunnerMute', muteIcon);
 
   const btnPrev = $id('btnPrevStage');
   const btnNext = $id('btnNextStage');
@@ -1475,7 +1480,14 @@ function canOfferRevive(): boolean {
   return Date.now() - lastReviveOfferAt >= REVIVE_OFFER_GAP_MS;
 }
 
+// The revive modal serves both the battle and the Bonus Run; this points at whichever asked.
+let reviveHost: { apply: () => void; decline: () => void } = {
+  apply: () => battleScene.applyRevive(),
+  decline: () => battleScene.declineRevive(),
+};
+
 function showReviveOffer(info: ReviveOfferInfo): void {
+  reviveHost = { apply: () => battleScene.applyRevive(), decline: () => battleScene.declineRevive() };
   if (!canOfferRevive()) {
     // No offer this time: end the battle as a normal defeat (deferred out of the scene callback).
     window.setTimeout(() => battleScene.declineRevive(), 0);
@@ -1539,6 +1551,11 @@ function handleFinish(res: BattleResult): void {
     const deltaStars = Math.max(0, Math.min(3, S.stars[sk]) - prevStars);
     gainedRuby = deltaStars * 10;
     S.rubies += gainedRuby;
+    // Bonus Run ticket on the first clear of every 9th stage.
+    if (isRunnerTicketStage(S.stage) && prevUnlocked <= S.stage && !S.runnerTickets.includes(S.stage)) {
+      S.runnerTickets.push(S.stage);
+      runnerTicketJustEarned = true;
+    }
   }
   recordBattleDailyProgress(S, res.win, res.kills, res.bossKills ?? 0);
 
@@ -1651,8 +1668,13 @@ function handleFinish(res: BattleResult): void {
   lastWinDoubled = false;
   adDoubleGoldBusy = false;
   syncDoubleGoldBtn();
+  syncRunnerButtons();
   $id('resultModal')?.classList.remove('hidden');
   syncGemUI();
+  if (runnerTicketJustEarned) {
+    runnerTicketJustEarned = false;
+    showToast('🎯 Bonus Run unlocked! One cannon shot, one soldier, one road.');
+  }
 }
 
 const battleScene = new BattleScene({
@@ -1685,6 +1707,13 @@ const battleScene = new BattleScene({
   },
 });
 
+const runnerScene = new RunnerScene({
+  getSave: () => S,
+  onFinish: handleRunnerFinish,
+  onReviveOffer: showRunnerReviveOffer,
+  onBanner: showBanner,
+});
+
 const phaserGame = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game-root',
@@ -1700,8 +1729,165 @@ const phaserGame = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [battleScene],
+  scene: [battleScene, runnerScene],
 });
+
+// ───────────────────────── Bonus Run (runner event) ─────────────────────────
+let runnerActive = false;
+let runnerTicketJustEarned = false;
+let runnerAdPaused = false;
+/** Where the run was started from: the result modal of a battle (with its win flag) or the lobby. */
+let runnerFrom: { kind: 'result'; wasWin: boolean } | { kind: 'home' } = { kind: 'home' };
+
+function syncRunnerButtons(): void {
+  const n = S.runnerTickets?.length ?? 0;
+  const label = n > 1 ? `🎯 BONUS RUN ▶ (${n})` : '🎯 BONUS RUN ▶';
+  const resBtn = $id('btnResRunner');
+  if (resBtn) {
+    resBtn.classList.toggle('hidden', n <= 0);
+    resBtn.textContent = label;
+  }
+  $id('btnHomeRunner')?.classList.toggle('hidden', n <= 0);
+  setText('homeRunnerCnt', String(n));
+  const again = $id('btnRunnerAgain');
+  if (again) {
+    again.classList.toggle('hidden', n <= 0);
+    again.textContent = n > 1 ? `🎯 ANOTHER BONUS RUN ▶ (${n})` : '🎯 ANOTHER BONUS RUN ▶';
+  }
+}
+
+/** One ticket for players who already passed a 9th stage before the Bonus Run existed. */
+function grantRunnerRetro(): boolean {
+  if (S.runnerRetroDone) return false;
+  S.runnerRetroDone = true;
+  const st = latestPassedTicketStage(S.unlocked);
+  if (st > 0 && S.runnerTickets.length === 0) S.runnerTickets.push(st);
+  return true;
+}
+
+function startRunner(): void {
+  if (runnerActive) return;
+  const tickets = S.runnerTickets ?? [];
+  if (tickets.length === 0) {
+    syncRunnerButtons();
+    return;
+  }
+  if (!sceneReady) return;
+  // Highest ticket first: its enemies follow that stage's numbers.
+  const stage = Math.max(...tickets);
+  S.runnerTickets = tickets.filter((t) => t !== stage);
+  save();
+  if (isVisible('resultModal')) runnerFrom = { kind: 'result', wasWin: lastWin };
+  else if (isVisible('runnerResultModal')) {
+    // "Another run" keeps the original origin.
+  } else runnerFrom = { kind: 'home' };
+  runnerActive = true;
+  runnerAdPaused = false;
+  clearTimers();
+  hideBanner();
+  hideIconPopover();
+  for (const id of [
+    'resultModal',
+    'runnerResultModal',
+    'runnerPauseModal',
+    'mainShell',
+    'gimmickModal',
+    'leaderboardModal',
+    'achieveModal',
+    'codexModal',
+    'gemModal',
+    'pauseModal',
+    'briefModal',
+    'cardModal',
+    'hudBar',
+    'skillDock',
+    'tutOverlay',
+  ]) {
+    $id(id)?.classList.add('hidden');
+  }
+  $id('game-root')?.classList.remove('locked');
+  $id('runnerHud')?.classList.remove('hidden');
+  setText('btnRunnerPause', '⏸️');
+  if (phaserGame.scene.isActive('BattleScene')) phaserGame.scene.sleep('BattleScene');
+  // start() also restarts the scene when "Another run" is pressed on its result screen.
+  phaserGame.scene.start('RunnerScene', { stage });
+  syncUI();
+}
+
+/** Stop the runner scene and bring the battle scene back (as the lobby demo). */
+function endRunnerScene(): void {
+  runnerActive = false;
+  runnerAdPaused = false;
+  $id('runnerHud')?.classList.add('hidden');
+  $id('runnerPauseModal')?.classList.add('hidden');
+  $id('runnerResultModal')?.classList.add('hidden');
+  if (phaserGame.scene.isActive('RunnerScene') || phaserGame.scene.isSleeping('RunnerScene')) {
+    phaserGame.scene.stop('RunnerScene');
+  }
+  if (phaserGame.scene.isSleeping('BattleScene')) phaserGame.scene.wake('BattleScene');
+  battleScene.startDemo(S.stage);
+}
+
+function showRunnerReviveOffer(): void {
+  reviveHost = { apply: () => runnerScene.applyRevive(), decline: () => runnerScene.declineRevive() };
+  if (!canOfferRevive()) {
+    window.setTimeout(() => runnerScene.declineRevive(), 0);
+    return;
+  }
+  lastReviveOfferAt = Date.now();
+  reviveOfferedThisBattle = true;
+  hideIconPopover();
+  $id('runnerPauseModal')?.classList.add('hidden');
+  setText('reviveTitle', '💥 Your army was wiped out — revive?');
+  setText('reviveMsg', '🎯 Revive with 40% of your biggest army (at least 10) · the next enemy squad is cleared');
+  reviveRemainMs = REVIVE_WINDOW_MS;
+  reviveAdBusy = false;
+  renderReviveCountdown();
+  $id('reviveModal')?.classList.remove('hidden');
+  startReviveTimer();
+}
+
+function handleRunnerFinish(res: RunnerResult): void {
+  stopReviveTimer();
+  $id('reviveModal')?.classList.add('hidden');
+  $id('runnerPauseModal')?.classList.add('hidden');
+  $id('runnerHud')?.classList.add('hidden');
+  $id('game-root')?.classList.add('locked');
+  hideBanner();
+  sfx.setBgmDucked(false);
+  sfx.setBgmTrack('lobby');
+  S.rubies += res.rubies;
+  S.gold += res.gold;
+  save();
+  syncUI();
+  const gm = res.gimmick ? GIMMICKS[res.gimmick] : null;
+  setText('rrSign', res.win ? '🎯 BONUS RUN CLEAR!' : res.quit ? '🏳️ RUN ABANDONED' : '💀 ARMY LOST');
+  setText(
+    'rrSub',
+    `${gm ? `${gm.icon} ${gm.name}` : 'No gimmick'} · ${res.roadName} · Stage ${res.stage} road${res.win ? '' : ' · consolation reward'}`,
+  );
+  setText('rrArmy', res.win ? `${res.army.toLocaleString()} vs 🏰 ${res.guards}` : `— vs 🏰 ${res.guards}`);
+  setText('rrPeak', res.peak.toLocaleString());
+  setText('rrMult', res.win ? `×${res.mult.toFixed(2)}` : '—');
+  setHtml('rrRuby', `+${formatCompactNum(res.rubies)} ${RUBY_IC}`);
+  setHtml('rrGold', `+${formatGold(res.gold)} ${COIN_IC}`);
+  const main = $id('btnRunnerMain');
+  if (main) {
+    main.textContent =
+      runnerFrom.kind === 'result' ? (runnerFrom.wasWin ? 'NEXT STAGE ▶' : '⚔️ RETRY') : `PLAY STAGE ${S.unlocked} ▶`;
+  }
+  syncRunnerButtons();
+  $id('runnerResultModal')?.classList.remove('hidden');
+  if (res.win) cgHappytime();
+}
+
+function runnerSetPaused(p: boolean): void {
+  if (!runnerActive) return;
+  runnerScene.setPaused(p);
+  const paused = runnerScene.isPaused();
+  setText('btnRunnerPause', paused ? '▶️' : '⏸️');
+  $id('runnerPauseModal')?.classList.toggle('hidden', !paused);
+}
 
 function buyKey(k: UpgradeKey): void {
   if (S.upg[k] >= UPG_MAX_LV[k]) return;
@@ -2947,7 +3133,7 @@ const actions: Record<string, () => void> = {
       if ($id('reviveModal')?.classList.contains('hidden')) return;
       if (res.rewarded) {
         $id('reviveModal')?.classList.add('hidden');
-        battleScene.applyRevive();
+        reviveHost.apply();
       } else {
         startReviveTimer();
       }
@@ -2957,7 +3143,7 @@ const actions: Record<string, () => void> = {
     if (reviveAdBusy) return;
     stopReviveTimer();
     $id('reviveModal')?.classList.add('hidden');
-    battleScene.declineRevive();
+    reviveHost.decline();
   },
   adDoubleGold: () => {
     if (adDoubleGoldBusy || lastWinDoubled || !lastWin || lastWinGoldTotal <= 0) return;
@@ -2987,6 +3173,35 @@ const actions: Record<string, () => void> = {
     S.stage = S.unlocked;
     save();
     actions.startGame();
+  },
+  startRunner: () => startRunner(),
+  runnerPause: () => runnerSetPaused(!runnerScene.isPaused()),
+  runnerResume: () => runnerSetPaused(false),
+  runnerQuit: () => {
+    if (!runnerActive) return;
+    $id('runnerPauseModal')?.classList.add('hidden');
+    runnerScene.quitRun();
+  },
+  runnerContinue: () => {
+    const from = runnerFrom;
+    runnerFrom = { kind: 'home' };
+    endRunnerScene();
+    if (from.kind === 'result') {
+      lastWin = from.wasWin;
+      actions.modalPrimary();
+    } else {
+      lastWin = false;
+      actions.playLatest();
+    }
+  },
+  runnerLobby: () => {
+    runnerFrom = { kind: 'home' };
+    endRunnerScene();
+    lastWin = false;
+    $id('mainShell')?.classList.remove('hidden');
+    $id('game-root')?.classList.add('locked');
+    showPortal();
+    syncUI();
   },
   openUpgradeFromHome: () => showUpgrade(),
   tabHome: () => {
@@ -3702,6 +3917,14 @@ const actions: Record<string, () => void> = {
   devSt30: () => applyDevStage(30),
   devSt35: () => applyDevStage(35),
   devSt45: () => applyDevStage(45),
+  devRunnerTicket: () => {
+    enterDevSandbox(S);
+    const st = Math.max(9, Math.floor(Math.max(1, S.unlocked) / 9) * 9);
+    if (!S.runnerTickets.includes(st)) S.runnerTickets.push(st);
+    save();
+    syncUI();
+    showToast(`🎯 Bonus Run ticket added (stage ${st} road)`);
+  },
   devAddRubies: () => {
     enterDevSandbox(S);
     S.rubies += 1000;
@@ -4150,25 +4373,28 @@ const BLOCKING_MODALS = [
   'gimmickModal',
   'gemModal',
   'devModal',
+  'runnerPauseModal',
+  'runnerResultModal',
 ];
 const isVisible = (id: string): boolean => {
   const el = $id(id);
   return Boolean(el && !el.classList.contains('hidden'));
 };
-const isInBattle = (): boolean => isVisible('hudBar');
+const isInBattle = (): boolean => isVisible('hudBar') || isVisible('runnerHud');
 const isMenuContext = (): boolean => isVisible('mainShell') || isVisible('resultModal');
 
 function syncGameplayState(): void {
   if (isCgAdActive()) return;
-  const playing = isInBattle() && !battleScene.isPaused() && !BLOCKING_MODALS.some(isVisible);
+  const paused = runnerActive ? runnerScene.isPaused() : battleScene.isPaused();
+  const playing = isInBattle() && !paused && !BLOCKING_MODALS.some(isVisible);
   if (playing) cgGameplayStart();
   else cgGameplayStop();
 }
 
 function syncPcSidePanels(): void {
   const wide = document.body.classList.contains('is-desktop') && window.innerWidth >= SIDE_PANEL_MIN_W;
-  const battle = isInBattle();
-  $id('pcBannerWrap')?.classList.toggle('hidden', battle);
+  const battle = isInBattle() && !runnerActive;
+  $id('pcBannerWrap')?.classList.toggle('hidden', isInBattle());
   $id('pcBattleSummary')?.classList.toggle('hidden', !battle);
   if (battle) {
     const sp = getSpec(S.stage, S.hard, S.upg.gold);
@@ -4262,6 +4488,14 @@ window.addEventListener(
     // Stop arrow/space from scrolling the CrazyGames parent page.
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if (!isInBattle() || e.repeat) return;
+    if (runnerActive) {
+      // Bonus Run: only pause here; steering and firing live in RunnerScene.
+      if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (!isVisible('runnerPauseModal') && BLOCKING_MODALS.some(isVisible)) return;
+        runnerSetPaused(!runnerScene.isPaused());
+      }
+      return;
+    }
     if (e.code === 'KeyP') {
       if (!isVisible('pauseModal') && BLOCKING_MODALS.some(isVisible)) return;
       endKbSnipe(false);
@@ -4313,7 +4547,11 @@ setAdLifecycleHooks({
   onAdStart: () => {
     endKbSnipe(false);
     adPausedBattle = false;
-    if (isInBattle() && !battleScene.isPaused()) {
+    runnerAdPaused = false;
+    if (runnerActive && !runnerScene.isPaused()) {
+      runnerScene.setPaused(true);
+      runnerAdPaused = runnerScene.isPaused();
+    } else if (!runnerActive && isInBattle() && !battleScene.isPaused()) {
       battleScene.setPaused(true);
       adPausedBattle = battleScene.isPaused();
     }
@@ -4327,6 +4565,10 @@ setAdLifecycleHooks({
     if (adPausedBattle) {
       adPausedBattle = false;
       battleScene.setPaused(false);
+    }
+    if (runnerAdPaused) {
+      runnerAdPaused = false;
+      if (runnerActive && !isVisible('runnerPauseModal')) runnerScene.setPaused(false);
     }
     window.setTimeout(syncGameplayState, 0);
   },
@@ -4349,6 +4591,7 @@ function reloadProgressFromCloud(): void {
     S.rubies += totalStars(S) * 10;
     S.rubyRetroGranted = true;
   }
+  grantRunnerRetro();
   save();
   applyAudioMute();
   if (sceneReady && !isInBattle()) battleScene.startDemo(S.stage);
@@ -4388,6 +4631,7 @@ if (!S.rubyRetroGranted) {
   S.rubyRetroGranted = true;
   save();
 }
+if (grantRunnerRetro()) save();
 syncUI();
 syncDevUI();
 window.setInterval(syncGemUI, 1000);
