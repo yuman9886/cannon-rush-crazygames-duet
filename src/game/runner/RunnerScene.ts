@@ -1,10 +1,10 @@
-// Bonus Run: one cannon shot, one soldier, a straight road of 3-way gates and enemy squads, a castle at the end.
+// Bonus Run: one cannon shot, one soldier, a straight road of 3-way gates and enemy squads, a boss at the end.
 // The army stays at a fixed world row and the road scrolls under it (no Phaser camera movement).
 // Design: docs/runner-event-stage.md
 import * as Phaser from 'phaser';
 import { projectPoint, unitPerspScale, MAP_TOP, W, H, FONT } from '../stages';
 import type { SaveData } from '../stages';
-import { hasCustomAsset, getAssetBaseScale } from '../assets';
+import { hasCustomAsset, getAssetBaseScale, getCustomImage } from '../assets';
 import { sfx } from '../audio';
 import {
   GIMMICKS,
@@ -13,6 +13,7 @@ import {
   buildRunnerPlan,
   enemyLoss,
   finaleGuards,
+  RUNNER_BOSS,
   gimmickMods,
   isGoodOp,
   modOps,
@@ -28,9 +29,9 @@ export interface RunnerResult {
   rubies: number;
   gold: number;
   mult: number;
-  /** Army size when it reached the castle. */
+  /** Army size when it reached the boss. */
   army: number;
-  /** Soldiers left after the castle fight. */
+  /** Soldiers left after the boss fight. */
   survivors: number;
   guards: number;
   peak: number;
@@ -154,15 +155,18 @@ export class RunnerScene extends Phaser.Scene {
   private countText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private gimmickText!: Phaser.GameObjects.Text;
-  private castle!: Phaser.GameObjects.Image;
-  private castleLabel!: Phaser.GameObjects.Text;
+  private boss!: Phaser.GameObjects.Image;
+  private bossLabel!: Phaser.GameObjects.Text;
+  private bossGfx!: Phaser.GameObjects.Graphics;
+  private bossKeys = { idle: '', windup: '', slam: '' };
+  private bossSlamT = 0;
+  private redBannerCanvas: HTMLCanvasElement | null = null;
+  private bossDownT = 0;
   private cannon!: Phaser.GameObjects.Image;
   private shot!: Phaser.GameObjects.Image;
   private openGates: Phaser.GameObjects.Image[] = [];
   private gateViews: GateView[] = [];
   private enemyViews: EnemyView[] = [];
-  private guardSprites: Phaser.GameObjects.Image[] = [];
-  private guardSpots: { x: number; dd: number }[] = [];
   private pops: Pop[] = [];
   private bursts: Burst[] = [];
   private unitKey = 'unit-blue';
@@ -254,8 +258,8 @@ export class RunnerScene extends Phaser.Scene {
     this.gateViews = [];
     this.enemyViews = [];
     this.openGates = [];
-    this.guardSprites = [];
-    this.guardSpots = [];
+    this.bossSlamT = 0;
+    this.bossDownT = 0;
     this.crowd = [];
     this.finaleGuards = finaleGuards(this.plan, this.mods);
     this.unitKey =
@@ -292,21 +296,18 @@ export class RunnerScene extends Phaser.Scene {
       }
     }
 
-    const castleKey = hasCustomAsset('prop-castle') ? 'prop-castle' : this.fallbackCastleTex();
-    this.castle = this.add.image(-300, -300, castleKey).setOrigin(0.5, 0.92);
-    this.castleLabel = this.add
-      .text(-300, -300, '', { fontFamily: FONT, fontSize: '24px', color: '#ffe3e3', stroke: '#5a0f0f', strokeThickness: 6 })
+    // The boss at the end of the road. New art drops in by key; the lava behemoth stands in until then.
+    const pick = (keys: readonly string[]) => keys.find((k) => hasCustomAsset(k) && this.textures.exists(k)) ?? '';
+    this.bossKeys = { idle: pick(RUNNER_BOSS.idle), windup: pick(RUNNER_BOSS.windup), slam: pick(RUNNER_BOSS.slam) };
+    if (!this.bossKeys.idle) this.bossKeys.idle = this.fallbackBossTex();
+    if (!this.bossKeys.windup) this.bossKeys.windup = this.bossKeys.idle;
+    if (!this.bossKeys.slam) this.bossKeys.slam = this.bossKeys.windup;
+    this.boss = this.add.image(-300, -300, this.bossKeys.idle).setOrigin(0.5, 0.92);
+    this.bossGfx = this.add.graphics().setDepth(46);
+    this.bossLabel = this.add
+      .text(-300, -300, '', { fontFamily: FONT, fontSize: '18px', color: '#ffe3e3', stroke: '#5a0f0f', strokeThickness: 5 })
       .setOrigin(0.5, 1)
-      .setDepth(45);
-    const guardVis = Math.max(4, Math.min(36, this.finaleGuards));
-    const gCols = Math.min(9, Math.max(3, Math.ceil(Math.sqrt(guardVis * 2.2))));
-    for (let i = 0; i < guardVis; i++) {
-      const col = i % gCols;
-      const row = Math.floor(i / gCols);
-      const x = 210 + (col - (gCols - 1) / 2) * 24 + (row % 2) * 8;
-      this.guardSpots.push({ x, dd: -70 - row * 22 });
-      this.guardSprites.push(this.add.image(-50, -50, this.redKeyForHp(3)).setOrigin(0.5, 0.82).setVisible(false));
-    }
+      .setDepth(47);
 
     const canKey = this.textures.exists(`cannon-${s.equippedCannon}`) && hasCustomAsset(`cannon-${s.equippedCannon}`)
       ? `cannon-${s.equippedCannon}`
@@ -464,7 +465,7 @@ export class RunnerScene extends Phaser.Scene {
       case 'finale': {
         this.elapsed += dt;
         if (this.finaleWon) {
-          // March into the castle.
+          // March past the fallen boss.
           this.dist = Math.min(this.plan.finale.d - 30, this.dist + RUN_SPEED * 0.8 * dt);
           this.armyX += (210 - this.armyX) * Math.min(1, dt * 3);
           if (this.phaseT > 1.1) this.finish(true);
@@ -477,6 +478,16 @@ export class RunnerScene extends Phaser.Scene {
         this.count = Math.max(0, this.count - stepN);
         if (Math.random() < 0.5) this.addBurst(210 + (Math.random() - 0.5) * 80, ARMY_WY - 40 - Math.random() * 30, 0xffd37a);
         if (Math.random() < 0.08) sfx.hit();
+        // Shell slam: a shockwave through the front ranks (visual; the HP race above decides the fight).
+        this.bossSlamT += dt;
+        if (this.bossSlamT >= RUNNER_BOSS.slamEvery) {
+          this.bossSlamT = 0;
+          const c = projectPoint(210, ARMY_WY - 20);
+          this.addBurst(c.x, c.y, 0xff8a3d, 46);
+          this.addBurst(c.x, c.y, 0xffd37a, 30);
+          this.cameras.main.shake(140, 0.006);
+          sfx.hit();
+        }
         if (Math.ceil(this.count) <= 0) {
           this.count = 0;
           this.fail();
@@ -486,7 +497,7 @@ export class RunnerScene extends Phaser.Scene {
           this.finaleWon = true;
           this.phaseT = 0;
           sfx.bossKill();
-          this.addPop('CASTLE TAKEN!', '#ffe27a');
+          this.addPop('BOSS DOWN!', '#ffe27a');
         }
         break;
       }
@@ -642,6 +653,7 @@ export class RunnerScene extends Phaser.Scene {
     this.armyAtCastle = this.count;
     this.guardsStart = this.finaleGuards;
     this.guardsLeft = this.finaleGuards;
+    this.bossSlamT = RUNNER_BOSS.slamEvery * 0.5;
     sfx.bossWarn();
   }
 
@@ -704,7 +716,7 @@ export class RunnerScene extends Phaser.Scene {
     this.drawOpeningGates();
     this.drawGates();
     this.drawEnemies(dt);
-    this.drawFinale();
+    this.drawFinale(dt);
     this.drawCannon();
     this.drawCrowd();
     this.drawFx(dt);
@@ -874,39 +886,64 @@ export class RunnerScene extends Phaser.Scene {
     }
   }
 
-  private drawFinale(): void {
+  private drawFinale(dt: number): void {
     const fd = this.plan.finale.d;
     const wy = this.wyFor(fd);
-    if (wy <= H - 40) {
-      // Far away the castle waits on the horizon as the goal marker.
-      const p = projectPoint(210, Math.max(MAP_TOP + 1, wy));
-      this.castle.setVisible(true);
-      this.castle.setPosition(p.x, p.y);
-      const base = hasCustomAsset('prop-castle') ? getAssetBaseScale(this, 'prop-castle') : 1;
-      this.castle.setScale(base * 1.55 * p.s);
-      this.castle.setDepth(9 + p.y / 100);
-    } else this.castle.setVisible(false);
+    const g = this.bossGfx;
+    g.clear();
+    if (wy > H - 40) {
+      this.boss.setVisible(false);
+      this.bossLabel.setVisible(false);
+      return;
+    }
+    // Far away the boss waits on the horizon as the goal marker.
+    const p = projectPoint(210, Math.max(MAP_TOP + 1, wy));
+    const fighting = this.phase === 'finale' && !this.finaleWon;
+    let key = this.bossKeys.idle;
+    if (fighting) {
+      const t = this.bossSlamT / RUNNER_BOSS.slamEvery;
+      key = t > 0.72 ? this.bossKeys.windup : t < 0.18 ? this.bossKeys.slam : this.bossKeys.idle;
+    }
+    if (this.boss.texture.key !== key) this.boss.setTexture(key);
+    const base = hasCustomAsset(key) ? getAssetBaseScale(this, key) : 1;
+    // Each frame's displayH in the manifest already keeps the body the same size across poses.
+    const idleBase = hasCustomAsset(this.bossKeys.idle) ? getAssetBaseScale(this, this.bossKeys.idle) : 1;
+    const breathe = 1 + Math.sin(this.time.now / 420) * 0.02;
+    let alpha = 1;
+    let tilt = 0;
+    if (this.finaleWon || (this.phase === 'done' && this.result?.win)) {
+      if (!this.paused) this.bossDownT += dt;
+      alpha = Math.max(0, 1 - this.bossDownT / 0.9);
+      tilt = Math.min(0.5, this.bossDownT * 0.8);
+    }
+    const sc = base * 1.25 * p.s * breathe;
+    this.boss.setVisible(alpha > 0).setAlpha(alpha).setRotation(tilt);
+    this.boss.setPosition(p.x, p.y).setScale(sc).setDepth(9 + p.y / 100);
+    this.boss.setTint(fighting && this.bossSlamT < 0.12 ? 0xffd0a0 : 0xffffff);
 
-    const shown = this.phase === 'finale' ? Math.ceil((this.guardsLeft / Math.max(1, this.guardsStart)) * this.guardSprites.length) : this.guardSprites.length;
-    this.guardSprites.forEach((spr, i) => {
-      const sp = this.guardSpots[i];
-      const gwy = this.wyFor(fd + sp.dd);
-      if (i >= shown || !this.visibleWy(gwy)) {
-        spr.setVisible(false);
-        return;
-      }
-      const p = projectPoint(sp.x, gwy);
-      spr.setVisible(true);
-      spr.setPosition(p.x, p.y + Math.sin(this.time.now / 130 + i) * 1.2);
-      spr.setScale(getAssetBaseScale(this, spr.texture.key) * unitPerspScale(p.s));
-      spr.setDepth(10 + p.y / 100);
-    });
-    const lwy = this.wyFor(fd - 40);
-    if (this.visibleWy(lwy) && !this.finaleWon && this.gimmick) {
-      const p = projectPoint(210, lwy);
-      const g = this.phase === 'finale' ? Math.ceil(this.guardsLeft) : this.finaleGuards;
-      this.castleLabel.setVisible(true).setText(`🏰 ${g}`).setPosition(p.x, p.y - 150 * p.s).setScale(Math.max(0.7, p.s));
-    } else this.castleLabel.setVisible(false);
+    if (!this.gimmick || alpha <= 0) {
+      this.bossLabel.setVisible(false);
+      return;
+    }
+    // Name + HP bar over the boss. HP is the soldiers the army must spend.
+    const hp = this.phase === 'finale' ? Math.ceil(this.guardsLeft) : this.finaleGuards;
+    const frac = this.phase === 'finale' ? this.guardsLeft / Math.max(1, this.guardsStart) : 1;
+    const bodyH = (this.textures.getFrame(this.bossKeys.idle)?.height ?? 120) * idleBase * 1.25 * p.s;
+    const topY = Math.max(MAP_TOP + 34, p.y - bodyH * 0.95);
+    const bw = Math.max(70, Math.min(170, 170 * Math.max(0.5, p.s)));
+    const bx = p.x - bw / 2;
+    const by = topY - 10;
+    g.fillStyle(0x1a0b0b, 0.85);
+    g.fillRoundedRect(bx - 2, by - 2, bw + 4, 12, 5);
+    g.fillStyle(0xe2402b, 1);
+    g.fillRoundedRect(bx, by, Math.max(0, bw * frac), 8, 4);
+    g.fillStyle(0xffffff, 0.25);
+    g.fillRect(bx + 2, by + 1, Math.max(0, bw * frac - 4), 2);
+    this.bossLabel
+      .setVisible(true)
+      .setText(`${RUNNER_BOSS.name} · ${hp}`)
+      .setPosition(p.x, by - 4)
+      .setScale(Math.max(0.75, Math.min(1, p.s)));
   }
 
   private drawCannon(): void {
@@ -1056,7 +1093,90 @@ export class RunnerScene extends Phaser.Scene {
     return { ev, xl, xr, loss, spots, sprites, label, fadeT: 0 };
   }
 
+  /** Gate art from the game's own assets: the stone-and-gold arch with the lane banner on top. */
   private gateTex(op: Parameters<typeof opLabel>[0]): string {
+    const label = opLabel(op);
+    const good = isGoodOp(op);
+    const arch = getCustomImage(this, 'gate-arch');
+    const banner = good ? getCustomImage(this, 'banner-lane') : this.redBanner();
+    if (!arch || !banner) return this.gateTexPlain(op);
+    const key = `rg-agate-${good ? 'g' : 'b'}-${label}`;
+    if (this.textures.exists(key)) return key;
+    const tw = 200;
+    const th = 200;
+    const tex = this.textures.createCanvas(key, tw, th);
+    if (!tex) return this.gateTexPlain(op);
+    const ctx = tex.getContext();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const archH = Math.round(tw * (arch.height / Math.max(1, arch.width)));
+    const archY = th - archH;
+    // Glowing curtain inside the arch, so the army visibly passes through.
+    const cg = ctx.createLinearGradient(0, archY + archH * 0.25, 0, th);
+    cg.addColorStop(0, good ? 'rgba(80,170,255,0.45)' : 'rgba(255,80,70,0.45)');
+    cg.addColorStop(1, good ? 'rgba(80,170,255,0.06)' : 'rgba(255,80,70,0.06)');
+    ctx.fillStyle = cg;
+    ctx.fillRect(tw * 0.2, archY + archH * 0.22, tw * 0.6, archH * 0.76);
+    ctx.drawImage(arch, 0, archY, tw, archH);
+    const bh = Math.round(tw * (banner.height / Math.max(1, banner.width)));
+    const by = archY + archH * 0.2 - bh * 0.5;
+    ctx.drawImage(banner, 0, by, tw, bh);
+    this.bannerText(ctx, label, tw / 2, by + bh * 0.5, tw * 0.6, 34);
+    tex.refresh();
+    return key;
+  }
+
+  /** The blue lane banner with its glass turned red, for gates that take soldiers away. */
+  private redBanner(): HTMLCanvasElement | null {
+    const src = getCustomImage(this, 'banner-lane');
+    if (!src) return null;
+    if (this.redBannerCanvas) return this.redBannerCanvas;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(src, 0, 0);
+    try {
+      const d = ctx.getImageData(0, 0, c.width, c.height);
+      const px = d.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const r = px[i];
+        const g = px[i + 1];
+        const b = px[i + 2];
+        // Only the blue glass: the gold frame and stone stay as they are.
+        if (b > r + 45 && b > g + 25 && b > 110) {
+          px[i] = Math.min(255, b * 1.05);
+          px[i + 1] = Math.round(g * 0.45);
+          px[i + 2] = Math.round(r * 0.6);
+        }
+      }
+      ctx.putImageData(d, 0, 0);
+    } catch {
+      return null;
+    }
+    this.redBannerCanvas = c;
+    return c;
+  }
+
+  private bannerText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, px: number): void {
+    let size = px;
+    ctx.font = `${size}px ${FONT}`;
+    while (size > 12 && ctx.measureText(text).width > maxW) {
+      size -= 2;
+      ctx.font = `${size}px ${FONT}`;
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(4, size * 0.2);
+    ctx.strokeStyle = 'rgba(10,20,40,0.9)';
+    ctx.strokeText(text, x, y + 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, x, y + 1);
+  }
+
+  private gateTexPlain(op: Parameters<typeof opLabel>[0]): string {
     const label = opLabel(op);
     const good = isGoodOp(op);
     const key = `rg-gate-${good ? 'g' : 'b'}-${label}`;
@@ -1095,7 +1215,54 @@ export class RunnerScene extends Phaser.Scene {
     return key;
   }
 
+  /** Opening gimmick gate: the arch with the gold winged banner and the gimmick's name. */
   private gimmickGateTex(g: RunnerGimmick): string {
+    const arch = getCustomImage(this, 'gate-arch');
+    const banner = getCustomImage(this, 'banner-moving');
+    if (!arch || !banner) return this.gimmickGateTexPlain(g);
+    const key = `rg-agim-${g}`;
+    if (this.textures.exists(key)) return key;
+    const def = GIMMICKS[g];
+    const tw = 200;
+    const th = 210;
+    const tex = this.textures.createCanvas(key, tw, th);
+    if (!tex) return this.gimmickGateTexPlain(g);
+    const ctx = tex.getContext();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const archH = Math.round(tw * (arch.height / Math.max(1, arch.width)));
+    const archY = th - archH;
+    const cg = ctx.createLinearGradient(0, archY + archH * 0.25, 0, th);
+    cg.addColorStop(0, def.color[0]);
+    cg.addColorStop(1, 'rgba(255,255,255,0.05)');
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = cg;
+    ctx.fillRect(tw * 0.2, archY + archH * 0.22, tw * 0.6, archH * 0.76);
+    ctx.restore();
+    ctx.drawImage(arch, 0, archY, tw, archH);
+    const bh = Math.round(tw * 1.08 * (banner.height / Math.max(1, banner.width)));
+    const by = archY + archH * 0.18 - bh * 0.5;
+    ctx.drawImage(banner, -tw * 0.04, by, tw * 1.08, bh);
+    this.bannerText(ctx, def.name, tw / 2, by + bh * 0.52, tw * 0.56, 24);
+    // Icon and the short effect line inside the arch.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `40px ${FONT}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(def.icon, tw / 2, archY + archH * 0.55);
+    const ly = archY + archH * 0.8;
+    ctx.font = `17px ${FONT}`;
+    const lw = Math.min(tw * 0.62, ctx.measureText(def.short).width + 14);
+    ctx.fillStyle = 'rgba(15,20,35,0.72)';
+    roundRect(ctx, tw / 2 - lw / 2, ly - 13, lw, 26, 9);
+    ctx.fill();
+    this.bannerText(ctx, def.short, tw / 2, ly, tw * 0.58, 17);
+    tex.refresh();
+    return key;
+  }
+
+  private gimmickGateTexPlain(g: RunnerGimmick): string {
     const key = `rg-gim-${g}`;
     if (this.textures.exists(key)) return key;
     const def = GIMMICKS[g];
@@ -1134,21 +1301,31 @@ export class RunnerScene extends Phaser.Scene {
     return key;
   }
 
-  private fallbackCastleTex(): string {
-    const key = 'rg-castle';
+  private fallbackBossTex(): string {
+    const key = 'rg-boss';
     if (this.textures.exists(key)) return key;
-    const tex = this.textures.createCanvas(key, 160, 120);
+    const tex = this.textures.createCanvas(key, 160, 140);
     if (!tex) return 'unit-red';
     const ctx = tex.getContext();
-    ctx.fillStyle = '#6b6470';
-    ctx.fillRect(20, 40, 120, 80);
-    ctx.fillRect(10, 20, 34, 100);
-    ctx.fillRect(116, 20, 34, 100);
-    ctx.fillStyle = '#3a2a2a';
-    ctx.fillRect(66, 70, 28, 50);
+    ctx.fillStyle = '#4a3f45';
+    ctx.beginPath();
+    ctx.ellipse(80, 80, 70, 46, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7a2323';
+    ctx.fillRect(68, 12, 24, 50);
     ctx.fillStyle = '#c0392b';
-    ctx.fillRect(74, 2, 4, 30);
-    ctx.fillRect(78, 4, 20, 12);
+    ctx.beginPath();
+    ctx.moveTo(64, 14);
+    ctx.lineTo(80, 0);
+    ctx.lineTo(96, 14);
+    ctx.fill();
+    ctx.fillStyle = '#5a4a40';
+    ctx.beginPath();
+    ctx.arc(80, 118, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff9a3d';
+    ctx.fillRect(70, 112, 6, 5);
+    ctx.fillRect(84, 112, 6, 5);
     tex.refresh();
     return key;
   }

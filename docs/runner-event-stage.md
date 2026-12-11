@@ -364,3 +364,11 @@ gold    = round(estimateStageRunGold(R) × 0.25 × mult)    // 덤으로 작은 
   `npx rolldown tools/runner-sim.ts --format esm --platform node -o /tmp/runner-sim.mjs && node /tmp/runner-sim.mjs 27`
 
 알려진 한계: 군중이 칸막이 벽 위에 살짝 겹쳐 그려질 수 있고, 성 앞 수비대 수는 그림용 근사치(최대 36)예요.
+
+## 11. 보스와 게이트 에셋 (2026-12-11)
+
+- 맵 끝의 성채를 보스로 바꿨다. 보스 HP = 기존 `finaleGuards()` 값이라 밸런스는 그대로다.
+- 보스 이름: Bastion Tortoise(성채거북). 등딱지가 적군 요새인 거대한 전투 거북. 기존 보스 5종(오버로드, 거인, 베헤모스, 골렘, 소환사)이 모두 두 발 인간형이라 실루엣이 겹치지 않고, "도로 끝의 성을 친다"는 목표를 그대로 살린다.
+- 공격: 껍질 내려찍기(Shell Slam), 1.4초마다 충격파 연출과 화면 흔들림. 지금은 연출만이고, 승패는 HP 경주로 정해진다.
+- 아트 키: `actor-bastion-walk`, `actor-bastion-windup`, `actor-bastion-slam`. 파일이 매니페스트에 들어오면 자동으로 쓰이고, 그 전까지는 베헤모스 프레임이 대신 선다.
+- 게이트: 캔버스로 그리던 패널 대신 기존 `gate-arch` + `banner-lane`(좋은 게이트 파랑, 나쁜 게이트는 같은 배너의 유리만 빨갛게) + 첫 기믹 게이트는 `banner-moving`(날개 달린 금색 배너).

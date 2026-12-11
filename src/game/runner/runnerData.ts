@@ -53,7 +53,7 @@ export const GIMMICKS: Record<RunnerGimmick, GimmickDef> = {
     id: 'lancer',
     icon: '🔱',
     name: 'Lancer Charge',
-    short: 'Castle guards -50%',
+    short: 'Boss HP -50%',
     art: 'actor-lancer',
     color: ['#38bdf8', '#0369a1'],
   },
@@ -90,9 +90,9 @@ export interface GimmickMods {
   plusMult: number;
   /** + gate value multiplier on the first row only (stacks with plusMult). */
   firstRowPlusMult: number;
-  /** Soldiers lost to road enemies and castle guards. */
+  /** Soldiers lost to road enemies and the boss. */
   lossMult: number;
-  /** Castle guard multiplier. */
+  /** Boss HP multiplier. */
   finaleMult: number;
   /** Final ruby reward multiplier. */
   rewardMult: number;
@@ -301,7 +301,21 @@ export function enemyLoss(g: EnemyGroup, unitPower: number, mods: GimmickMods): 
   return Math.max(1, Math.ceil(((g.bodies * g.hp) / Math.max(1, unitPower)) * mods.lossMult));
 }
 
-/** Effective castle guards (in soldiers) the army must beat. */
+/** Boss HP at the end of the road, in soldiers the army must spend to beat it. */
+/**
+ * The boss that waits at the end of the Bonus Run road. Its HP is finaleGuards().
+ * Art: the new keys are used once their files are in the asset manifest; until then
+ * the lava behemoth frames stand in.
+ */
+export const RUNNER_BOSS = {
+  name: 'Bastion Tortoise',
+  idle: ['actor-bastion-walk', 'actor-behemoth-walk'],
+  windup: ['actor-bastion-windup', 'actor-behemoth-windup-2'],
+  slam: ['actor-bastion-slam', 'actor-behemoth-slam'],
+  /** Seconds between shell slams during the fight (visual only; the HP race is unchanged). */
+  slamEvery: 1.4,
+} as const;
+
 export function finaleGuards(plan: RunnerPlan, mods: GimmickMods): number {
   const q = Math.max(0.5, Math.min(2, plan.refPower / Math.max(1, plan.unitPower)));
   return Math.max(1, Math.ceil(plan.finale.baseGuards * mods.finaleMult * q * mods.lossMult));
