@@ -1,0 +1,10 @@
+{
+  "name": "Cannon Rush preview",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm ci",
+  "postAttachCommand": "npm run build && npx --yes http-server dist -p 8080 -c-1",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Game", "onAutoForward": "openBrowser" }
+  }
+}
