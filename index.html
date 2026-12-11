@@ -55,6 +55,12 @@
       </div>
     </div>
 
+    <!-- Bonus Run HUD (runner event) -->
+    <div id="runnerHud" class="hidden">
+      <button type="button" id="btnRunnerPause" data-act="runnerPause" class="b-wood" style="padding:6px 9px;font-size:13px">⏸️</button>
+      <button type="button" id="btnRunnerMute" data-act="toggleMute" class="b-wood" style="padding:6px 9px;font-size:13px">🔊</button>
+    </div>
+
     <!-- In-Battle Circular Skill Buttons (Bottom-Right, Max 2) -->
     <div id="skillDock" class="hidden">
       <button type="button" id="skillBtn0" data-act="castSkill0" class="skill-orb sk-toxic hidden" aria-label="Skill 1">
@@ -145,6 +151,7 @@
             </button>
           </div>
           <button type="button" data-act="openStageSelect" class="b-wood home-stages-btn">🗺️ Stages</button>
+          <button type="button" id="btnHomeRunner" data-act="startRunner" class="b-blue home-runner-btn hidden">🎯 BONUS RUN <span id="homeRunnerCnt" class="runner-cnt">1</span></button>
         </div>
 
         <div class="wood home-dock">
@@ -527,10 +534,39 @@
         </div>
         <button type="button" id="btnResDoubleGold" data-act="adDoubleGold" class="b-gold hidden" style="width:100%;padding:10px;font-size:12.5px;margin-bottom:8px">📺 Watch ad for 2× Gold</button>
         <button type="button" id="btnResMain" data-act="modalPrimary" class="b-gold" style="width:100%;padding:11px;font-size:14px;margin-bottom:8px">NEXT STAGE ▶</button>
+        <button type="button" id="btnResRunner" data-act="startRunner" class="b-blue hidden" style="width:100%;padding:10px;font-size:13px;margin-bottom:8px">🎯 BONUS RUN ▶</button>
         <div class="grid2">
           <button type="button" data-act="modalUpgrade" class="b-blue" style="padding:9px;font-size:12px">⚒️ Forge</button>
           <button type="button" data-act="modalHome" class="b-wood" style="padding:9px;font-size:12px">🏰 Lobby</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Bonus Run Pause -->
+    <div id="runnerPauseModal" class="modal-bg hidden">
+      <div class="wood modal-box">
+        <div class="ribbon">⏸️ Paused</div>
+        <div style="font-size:12px;color:#fef3c7;font-weight:700;margin-bottom:12px">Leaving now ends the Bonus Run as a defeat (10 Royal Rubies).</div>
+        <button type="button" data-act="runnerResume" class="b-gold" style="width:100%;padding:11px;font-size:14px;margin-bottom:8px">▶️ Resume</button>
+        <button type="button" data-act="runnerQuit" class="b-wood" style="width:100%;padding:9px;font-size:12px">🏳️ Leave the run</button>
+      </div>
+    </div>
+
+    <!-- Bonus Run Result -->
+    <div id="runnerResultModal" class="modal-bg hidden">
+      <div class="wood modal-box">
+        <div id="rrSign" class="ribbon">🎯 BONUS RUN CLEAR!</div>
+        <div id="rrSub" style="font-size:12px;color:#fef3c7;font-weight:700;margin-bottom:8px"></div>
+        <div class="well" style="padding:10px 12px;margin-bottom:11px">
+          <div class="rc-row"><span>Army at the castle</span><span id="rrArmy">0</span></div>
+          <div class="rc-row"><span>Peak army</span><span id="rrPeak">0</span></div>
+          <div class="rc-row"><span>Reward multiplier</span><span id="rrMult">×1.00</span></div>
+          <div class="rc-row" style="border-top:1.5px dashed rgba(255,255,255,.22);padding-top:6px;margin:0;color:#fda4af;font-size:13.5px;font-weight:900"><span><img class="ui-ic" src="./assets/ui/icon-ruby.webp" alt="" /> Royal Rubies</span><span id="rrRuby">+0</span></div>
+          <div class="rc-row" style="margin:5px 0 0;color:#fde047;font-weight:900"><span>Gold</span><span id="rrGold">+0</span></div>
+        </div>
+        <button type="button" id="btnRunnerMain" data-act="runnerContinue" class="b-gold" style="width:100%;padding:11px;font-size:14px;margin-bottom:8px">CONTINUE ▶</button>
+        <button type="button" id="btnRunnerAgain" data-act="startRunner" class="b-blue hidden" style="width:100%;padding:10px;font-size:13px;margin-bottom:8px">🎯 ANOTHER BONUS RUN ▶</button>
+        <button type="button" data-act="runnerLobby" class="b-wood" style="width:100%;padding:9px;font-size:12px">🏰 Lobby</button>
       </div>
     </div>
 
@@ -708,6 +744,7 @@
           <button type="button" data-act="devAllMax" class="b-gold">🔥 Max everything</button>
           <button type="button" data-act="devMaxStars" class="b-blue">⭐ 3 stars everywhere</button>
           <button type="button" data-act="devAddRubies" class="b-red">+1,000 Royal Rubies</button>
+          <button type="button" data-act="devRunnerTicket" class="b-blue">🎯 +1 Bonus Run ticket</button>
         </div>
 
         <div class="dev-sec-title">💎 Power Gems</div>

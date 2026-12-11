@@ -351,3 +351,16 @@ gold    = round(estimateStageRunGold(R) × 0.25 × mult)    // 덤으로 작은 
 - 4종 기믹 선택 비율이 한쪽으로 70% 이상 쏠리지 않는지
 - 저사양 안드로이드에서 인원 300 이상일 때 55fps 이상인지
 - 리바이브 광고가 3분 규칙과 미드게임 규칙을 지키는지
+
+## 10. 구현 현황 (v2 기준 1차 구현)
+
+8절의 결정은 모두 권장안으로 넣었어요: 방식 B, 소급 티켓 1장, 루비(승리 25~55, 패배·포기 10, 고블린 ×1.6)와 덤 골드, 파워젬 미사용, 첫 클리어 때만 티켓.
+
+- `src/game/runner/runnerData.ts`: 도로표, 기믹 4종, 도로 유형 3종, 스테이지 연동 손실 공식, 피날레 수비대, 보상(로그 곡선), 티켓 판정. Phaser 없이 돌아가는 순수 함수.
+- `src/game/runner/RunnerScene.ts`: 미리보기 → 조준(6초 자동 발사) → 비행 → 달리기 → 성 전투 → 결과. 카메라는 "러닝머신" 방식, 군중 스프라이트 최대 120.
+- `src/main.ts`: 9의 배수 첫 클리어 때 티켓 지급, 결과 화면과 로비의 `🎯 BONUS RUN` 버튼, 러너 결과 화면, 리바이브 모달 공유(3분 규칙 그대로), 광고 중 일시정지, P/Esc 일시정지, 개발자 메뉴의 티켓 추가 버튼.
+- `src/game/stages.ts`: 세이브에 `runnerTickets`, `runnerRetroDone`.
+- `tools/runner-sim.ts`: 모든 갈림길을 전수 계산하는 밸런스 시뮬레이터.
+  `npx rolldown tools/runner-sim.ts --format esm --platform node -o /tmp/runner-sim.mjs && node /tmp/runner-sim.mjs 27`
+
+알려진 한계: 군중이 칸막이 벽 위에 살짝 겹쳐 그려질 수 있고, 성 앞 수비대 수는 그림용 근사치(최대 36)예요.

@@ -519,6 +519,8 @@ export interface SaveData {
   dailyRubyAdCnt: number; // Free ruby ads used today (max 3)
   rubies: number;
   rubyRetroGranted: boolean;
+  runnerTickets: number[]; // Bonus Run tickets: stage numbers (multiples of 9) cleared for the first time
+  runnerRetroDone: boolean; // one-time ticket for players who passed a 9k stage before Bonus Run existed
   checkinDay: number; // 0-7 check-ins claimed (wraps to 0 the day after reaching 7)
   lastCheckinDate: string; // 'YYYY-MM-DD'
   dailyQuests: DailyQuestProgress;
@@ -989,6 +991,8 @@ export function defaultSave(): SaveData {
     dailyRubyAdCnt: 0,
     rubies: 0,
     rubyRetroGranted: false,
+    runnerTickets: [],
+    runnerRetroDone: false,
     checkinDay: 0,
     lastCheckinDate: '',
     dailyQuests: emptyDailyQuests(),
@@ -1363,6 +1367,18 @@ export function loadSave(): SaveData {
       const rawRuby = Number(raw.rubies);
       s.rubies = Number.isFinite(rawRuby) && rawRuby > 0 ? Math.floor(rawRuby) : 0;
       s.rubyRetroGranted = Boolean(raw.rubyRetroGranted);
+      s.runnerTickets = Array.isArray(raw.runnerTickets)
+        ? Array.from(
+            new Set<number>(
+              (raw.runnerTickets as unknown[])
+                .map((v) => Math.floor(Number(v)))
+                .filter((v) => Number.isFinite(v) && v >= 9 && v % 9 === 0),
+            ),
+          )
+            .sort((a, b) => a - b)
+            .slice(-20)
+        : [];
+      s.runnerRetroDone = Boolean(raw.runnerRetroDone);
       const rawCk = Number(raw.checkinDay);
       s.checkinDay = Number.isFinite(rawCk) ? Math.max(0, Math.min(7, Math.floor(rawCk))) : 0;
       s.lastCheckinDate =
