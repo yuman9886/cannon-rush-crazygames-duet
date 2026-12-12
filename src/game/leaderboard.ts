@@ -25,6 +25,14 @@ export interface PlayerProfile {
   name: string;
 }
 
+/** Profile format version. v2 drops Korean names carried over from older Korean builds once. */
+const PROFILE_VERSION = 2;
+const HANGUL_RE = /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/;
+
+function saveProfile(prof: PlayerProfile): void {
+  writeStorage(PROFILE_KEY, JSON.stringify({ id: prof.id, name: prof.name, v: PROFILE_VERSION }));
+}
+
 export interface LeaderboardEntry {
   player_id: string;
   nickname: string;
@@ -87,12 +95,18 @@ export function getPlayerProfile(): PlayerProfile {
   const raw = readStorage(PROFILE_KEY);
   if (raw) {
     try {
-      const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
+      const parsed = JSON.parse(raw) as Partial<PlayerProfile> & { v?: number };
       if (typeof parsed.id === 'string' && parsed.id.trim().length > 0) {
-        const name =
+        let name =
           typeof parsed.name === 'string' && parsed.name.trim().length > 0
             ? parsed.name.trim().slice(0, 12)
             : genDefaultName();
+        if ((parsed.v ?? 1) < PROFILE_VERSION) {
+          // One-time cleanup: a name saved by an older Korean build becomes an English default.
+          // Names typed after this (any language) are kept.
+          if (HANGUL_RE.test(name)) name = genDefaultName();
+          saveProfile({ id: parsed.id, name });
+        }
         return { id: parsed.id, name };
       }
     } catch {
@@ -100,7 +114,7 @@ export function getPlayerProfile(): PlayerProfile {
     }
   }
   const created: PlayerProfile = { id: genPlayerId(), name: genDefaultName() };
-  writeStorage(PROFILE_KEY, JSON.stringify(created));
+  saveProfile(created);
   return created;
 }
 
@@ -109,7 +123,7 @@ export function setPlayerNickname(raw: string): PlayerProfile {
   const clean = raw.trim().slice(0, 12);
   if (!clean) return prof;
   const updated: PlayerProfile = { id: prof.id, name: clean };
-  writeStorage(PROFILE_KEY, JSON.stringify(updated));
+  saveProfile(updated);
   return updated;
 }
 
