@@ -2272,7 +2272,7 @@ function renderDailyModal(): void {
   if (b1) {
     b1.disabled = lock;
     // With no 2x ad button, Claim is the only action: full width and gold.
-    b1.className = adOk2x ? 'b-wood' : 'b-gold';
+    b1.className = adOk2x ? 'b-wood' : lock ? 'b-off' : 'b-gold';
   }
   if (b2) {
     b2.disabled = lock || !adOk2x;
