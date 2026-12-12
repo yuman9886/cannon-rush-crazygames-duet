@@ -3378,6 +3378,10 @@ button:active {
   gap: 6px;
 }
 
+.daily-ck-btns.is-single {
+  grid-template-columns: 1fr;
+}
+
 .daily-ck-btns button {
   padding: 9px 4px;
   font-size: 12px;

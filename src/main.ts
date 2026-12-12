@@ -2268,12 +2268,17 @@ function renderDailyModal(): void {
   const b1 = $id('btnCheckin1x') as HTMLButtonElement | null;
   const b2 = $id('btnCheckin2x') as HTMLButtonElement | null;
   const lock = !st.canClaim || dailyCheckinBusy;
-  if (b1) b1.disabled = lock;
-  if (b2) {
-    const adOk = AD_REWARD_ENABLED && canShowRewarded();
-    b2.disabled = lock || !adOk;
-    b2.classList.toggle('hidden', !adOk);
+  const adOk2x = AD_REWARD_ENABLED && canShowRewarded();
+  if (b1) {
+    b1.disabled = lock;
+    // With no 2x ad button, Claim is the only action: full width and gold.
+    b1.className = adOk2x ? 'b-wood' : 'b-gold';
   }
+  if (b2) {
+    b2.disabled = lock || !adOk2x;
+    b2.classList.toggle('hidden', !adOk2x);
+  }
+  $id('btnCheckin1x')?.parentElement?.classList.toggle('is-single', !adOk2x);
 
   const list = $id('dailyQuestList');
   if (list) {
