@@ -105,6 +105,8 @@ interface GiantView {
   tag: Phaser.GameObjects.Text;
   /** Seconds since it stomped the army (0 = hasn't). */
   stompT: number;
+  /** Where it stands now (screen x at the army line); it steps toward its lane. */
+  x: number;
 }
 
 interface GateView {
@@ -140,6 +142,9 @@ const DECO_SETS: Record<keyof typeof THEMES, string[]> = {
   fortress: ['wall', 'pillar', 'tower', 'banner', 'wall', 'brazier', 'sandbags', 'cannonballs', 'pillar', 'statue', 'spears', 'wall'],
 };
 const DECO_GAP = 120;
+/** A Siege Giant stops re-picking its lane this far before it (world units), and how fast it steps across (px/s). */
+const GIANT_LOCK = 200;
+const GIANT_STEP_SPEED = 320;
 /** Closest a prop's inner edge gets to the road (world units outside the curb). */
 const DECO_EDGE = 12;
 
@@ -544,6 +549,7 @@ export class RunnerScene extends Phaser.Scene {
       case 'run': {
         this.elapsed += dt;
         this.moveArmy(dt);
+        this.trackGiants(dt);
         this.dist += RUN_SPEED * dt;
         this.processEvents();
         if (this.phase === 'run' && this.dist >= this.plan.finale.d - FINALE_STOP) {
@@ -692,18 +698,41 @@ export class RunnerScene extends Phaser.Scene {
     this.addBurst(this.armyX, ARMY_WY - 10, 0xfff3a0, 40);
   }
 
+  /**
+   * Each Siege Giant stands in front of the gate that is best for the army as it is right now
+   * (the gimmick's numbers included), so a player can take the hit for the better gate. It keeps
+   * re-picking until GIANT_LOCK units before it, then holds still; it steps across, never jumps.
+   */
+  private trackGiants(dt: number): void {
+    for (const v of this.giantViews) {
+      if (v.g.done) continue;
+      if (this.dist < v.g.d - GIANT_LOCK) {
+        const row = this.gateViews.find((gv) => gv.row.rowIdx === v.g.rowIdx)?.row;
+        if (row) {
+          const vals = row.ops.map((op) => applyOp(this.count, op));
+          const best = Math.max(...vals);
+          // Keep the current lane on a tie, so it doesn't wander.
+          if (vals[v.g.lane] < best) v.g.lane = vals.indexOf(best);
+        }
+      }
+      const target = LANE_CX[v.g.lane];
+      const step = GIANT_STEP_SPEED * dt;
+      v.x += Math.max(-step, Math.min(step, target - v.x));
+    }
+  }
+
   private processEvents(): void {
     for (const v of this.giantViews) {
       if (v.g.done || this.dist < v.g.d) continue;
       v.g.done = true;
-      if (Math.abs(this.armyX - LANE_CX[v.g.lane]) > this.crowdRadius() + GIANT_HALF_W) continue; // walked around it
+      if (Math.abs(this.armyX - v.x) > this.crowdRadius() + GIANT_HALF_W) continue; // walked around it
       const loss = giantLoss(this.count, this.mods);
       this.count = Math.max(0, this.count - loss);
       v.stompT = 0.01;
       this.addPop(`👹 −${loss}`, '#ff6b5a');
       sfx.hit();
       this.cameras.main.shake(180, 0.008);
-      for (let i = 0; i < 6; i++) this.addBurst(LANE_CX[v.g.lane] + (Math.random() - 0.5) * 50, ARMY_WY - 20 - Math.random() * 30, 0xff6b5a, 26);
+      for (let i = 0; i < 6; i++) this.addBurst(v.x + (Math.random() - 0.5) * 50, ARMY_WY - 20 - Math.random() * 30, 0xff6b5a, 26);
       if (this.count <= 0) {
         this.fail();
         return;
@@ -1203,8 +1232,7 @@ export class RunnerScene extends Phaser.Scene {
         continue;
       }
       if (v.stompT > 0) v.stompT += dt;
-      const x = LANE_CX[v.g.lane];
-      const p = projectPoint(x, wy);
+      const p = projectPoint(v.x, wy);
       // Idle: a slow heavy sway. After a stomp: a short squash.
       const sway = Math.sin(this.time.now / 420 + v.g.lane) * 1.5;
       const squash = v.stompT > 0 && v.stompT < 0.35 ? 1 - Math.sin((v.stompT / 0.35) * Math.PI) * 0.12 : 1;
@@ -1445,7 +1473,7 @@ export class RunnerScene extends Phaser.Scene {
       .text(-200, -200, '', { fontFamily: FONT, fontSize: '20px', color: '#ffd0d0', stroke: '#5a0f0f', strokeThickness: 6 })
       .setOrigin(0.5, 1)
       .setVisible(false);
-    const v: GiantView = { g, spr, tag, stompT: 0 };
+    const v: GiantView = { g, spr, tag, stompT: 0, x: LANE_CX[g.lane] };
     tag.setText(this.giantTagText());
     return v;
   }
