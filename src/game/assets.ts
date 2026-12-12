@@ -37,7 +37,9 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'runner-road-standard', path: 'assets/maps/runner-road-standard.webp', displayH: 512 },
   { key: 'runner-road-ambush', path: 'assets/maps/runner-road-ambush.webp', displayH: 512 },
   { key: 'runner-road-fortress', path: 'assets/maps/runner-road-fortress.webp', displayH: 512 },
-  // Ground beside the road: add { key: 'runner-side-<type>', ... } here when that art exists.
+  { key: 'runner-side-standard', path: 'assets/maps/runner-side-standard.webp', displayH: 512 },
+  { key: 'runner-side-ambush', path: 'assets/maps/runner-side-ambush.webp', displayH: 512 },
+  { key: 'runner-side-fortress', path: 'assets/maps/runner-side-fortress.webp', displayH: 512 },
   // Bonus Run roadside decoration, one set per road type.
   { key: 'deco-standard-wall', path: 'assets/props/runner/standard-wall.webp', displayH: 58 },
   { key: 'deco-standard-post', path: 'assets/props/runner/standard-post.webp', displayH: 78 },
