@@ -2,6 +2,8 @@
 // On CrazyGames (SDK Data module active) progress is saved to the player's CrazyGames account
 // (guests are kept locally by the SDK and synced when they log in). Everywhere else it falls back to
 // localStorage, then to memory. Writes are always mirrored to localStorage as a backup.
+// If the Data module turns out to be disabled (a call throws), isCgDataActive() turns false and the
+// localStorage path below takes over for the rest of the session.
 import { isCgDataActive, cgDataGet, cgDataSet, cgDataRemove } from './crazySdk';
 
 /** Keys that hold player progress and are moved into the CrazyGames Data module. */

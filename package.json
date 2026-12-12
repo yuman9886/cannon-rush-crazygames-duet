@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:ads": "vite --mode ads",
     "build": "tsc && vite build",
+    "build:ads": "tsc && vite build --mode ads",
     "preview": "vite preview"
   },
   "devDependencies": {

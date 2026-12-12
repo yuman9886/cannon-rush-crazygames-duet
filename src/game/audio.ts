@@ -1,6 +1,12 @@
 export type BgmTrack = 'none' | 'lobby' | 'battle' | 'boss';
 
 // Lightweight procedural Web Audio synthesizer (zero external assets, crash-safe)
+/** 'suspended' everywhere, plus iOS Safari's non-standard 'interrupted' state. */
+function needsResume(c: AudioContext): boolean {
+  const st = c.state as string;
+  return st !== 'running' && st !== 'closed';
+}
+
 class SoundFX {
   private ctx: AudioContext | null = null;
   private muted = false;
@@ -38,10 +44,28 @@ class SoundFX {
     return this.muted;
   }
 
+  /**
+   * Resume the AudioContext after the browser paused it (iOS Safari reports 'interrupted' after a call,
+   * Siri or another app took the audio). Called on every touchend/click, as CrazyGames asks.
+   */
+  public resumeIfNeeded(): void {
+    const c = this.ctx;
+    if (!c || this.muted || this.bgmHidden || !needsResume(c)) return;
+    c.resume()
+      .then(() => {
+        if (this.bgmTrack !== 'none') {
+          this.bgmNextTime = c.currentTime + 0.05;
+          this.updateBgmGain();
+          this.startBgmScheduler();
+        }
+      })
+      .catch(() => {});
+  }
+
   public unlock(): void {
     if (this.muted) return;
     const c = this.ensureCtx();
-    if (c && c.state === 'suspended') {
+    if (c && needsResume(c)) {
       c.resume().catch(() => {});
     }
     if (c && this.bgmTrack !== 'none' && !this.bgmHidden) {
@@ -95,7 +119,7 @@ class SoundFX {
       return;
     }
     if (!this.muted && this.ctx) {
-      if (this.ctx.state === 'suspended') {
+      if (needsResume(this.ctx)) {
         this.ctx.resume().catch(() => {});
       }
       if (this.bgmTrack !== 'none') {
@@ -163,7 +187,7 @@ class SoundFX {
       this.stopBgmScheduler();
       return;
     }
-    if (c.state === 'suspended') return;
+    if (needsResume(c)) return;
     const bus = this.ensureBgmBus(c);
     if (!bus) return;
     const bpm = this.bgmTrack === 'lobby' ? 92 : this.bgmTrack === 'boss' ? 136 : 124;
@@ -305,7 +329,7 @@ class SoundFX {
         return null;
       }
     }
-    if (this.ctx.state === 'suspended' && !this.bgmHidden) {
+    if (needsResume(this.ctx) && !this.bgmHidden) {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;

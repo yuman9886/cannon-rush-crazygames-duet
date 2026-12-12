@@ -95,6 +95,12 @@ export function initCrazySdk(onMuteChange?: (muted: boolean) => void): Promise<C
       env = e === 'crazygames' || e === 'local' ? e : 'disabled';
       if (env === 'disabled') return env;
       sdk = cand;
+      // Probe the Data module once, so a disabled module is detected before progress is loaded.
+      try {
+        cand.data?.getItem?.('cannon_rush_cg_v1');
+      } catch {
+        markDataBroken();
+      }
       if (onMuteChange) {
         try {
           const muted = cand.game?.settings?.muteAudio;
@@ -249,8 +255,21 @@ export function cgClearBanner(containerId: string): void {
 }
 
 /** Data module (cloud save): available after init in 'crazygames' and 'local' (QA tool) environments. */
+// Set when a Data module call throws (e.g. dataModuleDisabled when "Data Module" progress save was not
+// chosen at submission). Storage then falls back to localStorage so progress is never lost on reload.
+let dataBroken = false;
+
+function markDataBroken(): void {
+  dataBroken = true;
+}
+
 export function isCgDataActive(): boolean {
-  return isCgSdkActive() && typeof sdk?.data?.getItem === 'function' && typeof sdk?.data?.setItem === 'function';
+  return (
+    !dataBroken &&
+    isCgSdkActive() &&
+    typeof sdk?.data?.getItem === 'function' &&
+    typeof sdk?.data?.setItem === 'function'
+  );
 }
 
 export function cgDataGet(key: string): string | null {
@@ -259,6 +278,7 @@ export function cgDataGet(key: string): string | null {
     const v = sdk!.data!.getItem!(key);
     return typeof v === 'string' ? v : null;
   } catch {
+    markDataBroken();
     return null;
   }
 }
@@ -269,6 +289,7 @@ export function cgDataSet(key: string, value: string): boolean {
     sdk!.data!.setItem!(key, value);
     return true;
   } catch {
+    markDataBroken();
     return false;
   }
 }
@@ -278,6 +299,7 @@ export function cgDataRemove(key: string): void {
   try {
     sdk!.data!.removeItem?.(key);
   } catch {
+    markDataBroken();
     // ignore
   }
 }

@@ -11,7 +11,13 @@ import { cgRequestAd, isCgSdkActive } from './crazySdk';
 
 export type AdPlacement = 'gem_refill' | 'battle_revive' | 'double_gold' | 'shop_ruby' | 'daily_checkin_2x';
 
-export const AD_MODE = 'crazygames' as 'crazygames' | 'simulated' | 'disabled';
+// Ads are OFF by default: CrazyGames Basic Launch runs with ads disabled, and a rewarded button that
+// cannot serve an ad is not allowed there. Build with `npm run build:ads` (VITE_AD_MODE=crazygames,
+// see .env.ads) once the game reaches Full Launch.
+type AdMode = 'crazygames' | 'simulated' | 'disabled';
+const ENV_AD_MODE = String(import.meta.env.VITE_AD_MODE ?? '');
+export const AD_MODE: AdMode =
+  ENV_AD_MODE === 'crazygames' || ENV_AD_MODE === 'simulated' ? ENV_AD_MODE : 'disabled';
 export const AD_SIM_DURATION_SEC = 3;
 export const AD_REWARD_ENABLED = AD_MODE !== 'disabled';
 
@@ -20,6 +26,8 @@ const REWARDED_RETRY_MS = 5 * 60_000;
 const MIDGAME_AFTER_REWARDED_GAP_MS = 90_000;
 
 let rewardedOffUntil = 0;
+/** Set when the SDK says ads are disabled for this game (e.g. Basic Launch): no rewarded offers for the rest of the session. */
+let rewardedOffForSession = false;
 let lastRewardedAt = 0;
 const availabilityListeners = new Set<() => void>();
 
@@ -43,8 +51,10 @@ function notifyAvailability(): void {
  * Pass devSim=true in the dev sandbox to always allow the simulated modal.
  */
 export function isRewardedAdAvailable(devSim = false): boolean {
+  if (devSim) return true;
   if (AD_MODE === 'disabled') return false;
-  if (devSim || import.meta.env.DEV) return true;
+  if (import.meta.env.DEV) return true;
+  if (rewardedOffForSession) return false;
   if (AD_MODE === 'simulated') return true;
   return isCgSdkActive() && Date.now() >= rewardedOffUntil;
 }
@@ -153,6 +163,7 @@ export async function requestRewardedAd(placement: AdPlacement, _devSim?: boolea
         lastRewardedAt = Date.now();
         return { rewarded: true, reason: 'completed' };
       }
+      if (res.reason === 'adsDisabled') rewardedOffForSession = true;
       markRewardedUnavailable();
       lifecycle.onAdUnavailable?.();
       return { rewarded: false, reason: 'unavailable' };

@@ -166,6 +166,7 @@ import {
   cgClearBanner,
   isCgAdActive,
   isCgDataActive,
+  getCgEnvironment,
 } from './game/crazySdk';
 import {
   setAdLifecycleHooks,
@@ -284,7 +285,7 @@ const SKILL_ICON_FILE: Record<SkillKey, string> = {
   meteor: 'icon-sk-meteor.webp',
 };
 
-const isDevAdSim = (): boolean => isDevUrlFlag() || isDevSandbox();
+const isDevAdSim = (): boolean => (isDevUrlFlag() || isDevSandbox()) && getCgEnvironment() !== 'crazygames';
 /** Rewarded offers are shown only while an ad can actually be served (never a button that does nothing). */
 const canShowRewarded = (): boolean => isRewardedAdAvailable(isDevAdSim());
 
@@ -1624,8 +1625,6 @@ function handleFinish(res: BattleResult): void {
   if (!res.win && !globalInfiniteGems && !beginnerSaved) {
     consumePowerGem(S);
   }
-  if (res.win) cgHappytime();
-
   let cBonus = 0;
   let gainedRuby = 0;
   const prevUnlocked = S.unlocked;
@@ -1643,6 +1642,8 @@ function handleFinish(res: BattleResult): void {
       S.runnerTickets.push(S.stage);
       runnerTicketJustEarned = true;
     }
+    // happytime is kept for rare milestones only (CrazyGames: use it sparingly, not on every clear).
+    if (!S.hard && S.stage % 10 === 0 && prevUnlocked <= S.stage) cgHappytime();
   }
   recordBattleDailyProgress(S, res.win, res.kills, res.bossKills ?? 0);
 
@@ -1965,7 +1966,6 @@ function handleRunnerFinish(res: RunnerResult): void {
   }
   syncRunnerButtons();
   $id('runnerResultModal')?.classList.remove('hidden');
-  if (res.win) cgHappytime();
 }
 
 function runnerSetPaused(p: boolean): void {
@@ -2042,7 +2042,6 @@ function handleCannonAction(id: CannonKey): void {
     S.cannons.push(id);
     S.equippedCannon = id;
     disarmUpgradeReset();
-    cgHappytime();
   } else {
     S.equippedCannon = id;
   }
@@ -2081,7 +2080,6 @@ function handleHeroAction(id: HeroKey): void {
     S.heroes.push(id);
     S.equippedHero = id;
     disarmUpgradeReset();
-    cgHappytime();
   } else {
     S.equippedHero = id;
   }
@@ -2098,7 +2096,6 @@ function unlockRubyHero(id: 'bannerman' | 'lancer'): boolean {
   S.heroes.push(id);
   S.equippedHero = id;
   disarmUpgradeReset();
-  cgHappytime();
   save();
   syncUI();
   sfx.goblinKill();
@@ -2804,7 +2801,10 @@ async function renderLeaderboard(): Promise<void> {
   const { entries, myRank, remote } = await fetchLeaderboard(lbTab, 50);
   if (reqId !== lbReqSeq) return;
 
-  setText('lbMyRank', myRank !== null ? `My rank #${myRank}` : 'My rank -');
+  // Without a live backend there is nobody to rank against, so the modal is "My Records", not a leaderboard.
+  setText('lbRibbon', remote ? '🏆 Leaderboard' : '🏅 My Records');
+  setText('lbMyRank', remote ? (myRank !== null ? `My rank #${myRank}` : 'My rank -') : '');
+  $id('lbMyRank')?.classList.toggle('hidden', !remote);
   setText(
     'lbStatus',
     remote
@@ -2823,9 +2823,10 @@ async function renderLeaderboard(): Promise<void> {
     .map((e, idx) => {
       const rank = idx + 1;
       const isMe = e.player_id === prof.id;
-      const rankBadge = rank <= 10 ? `👑 ${rank}` : `${rank}`;
-      const rankCls =
-        rank === 1
+      const rankBadge = !remote ? '🏅' : rank <= 10 ? `👑 ${rank}` : `${rank}`;
+      const rankCls = !remote
+        ? 'lb-rank'
+        : rank === 1
           ? 'lb-rank top-1'
           : rank === 2
             ? 'lb-rank top-2'
@@ -2834,7 +2835,7 @@ async function renderLeaderboard(): Promise<void> {
               : rank <= 10
                 ? 'lb-rank top-10'
                 : 'lb-rank';
-      const rowTierCls = rank <= 3 ? ` is-top-${rank}` : rank <= 10 ? ' is-top10' : '';
+      const rowTierCls = !remote ? '' : rank <= 3 ? ` is-top-${rank}` : rank <= 10 ? ' is-top10' : '';
       const scoreHtml =
         lbTab === 'stage'
           ? `<span class="lb-score-main">ST ${e.max_stage}</span><span class="lb-score-sub"> · ⭐${e.stars}</span>`
@@ -3965,6 +3966,7 @@ const actions: Record<string, () => void> = {
     showToast('🏅 Record copied to clipboard!');
   },
   openDev: () => {
+    if (!devMenuAllowed()) return;
     void refreshGlobalInfiniteGems(true, false);
     devHardResetArm = false;
     devButtonsVisible = true;
@@ -4174,8 +4176,13 @@ function applyDevStage(rawStage: number): void {
   showToast(`🎯 Jumped to STAGE ${targetSt}!`);
 }
 
+/** The developer test menu never opens for players on CrazyGames; only in dev builds or with ?dev=1 off-portal. */
+const devMenuAllowed = (): boolean =>
+  import.meta.env.DEV || ((isDevUrlFlag() || isDevSandbox()) && getCgEnvironment() !== 'crazygames');
+
 let devTapTimes: number[] = [];
 $id('lobbyTitleTap')?.addEventListener('click', () => {
+  if (!devMenuAllowed()) return;
   const now = Date.now();
   devTapTimes = devTapTimes.filter((t) => now - t <= 2500);
   devTapTimes.push(now);
@@ -4507,6 +4514,10 @@ window.addEventListener('storage', (e) => {
   if (e.key === SAVE_KEY) syncGemFromResume(true);
 });
 window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
+// iOS can pause audio at any time (calls, Siri, other apps); resume on the next tap or click.
+for (const ev of ['touchend', 'click'] as const) {
+  window.addEventListener(ev, () => sfx.resumeIfNeeded(), { passive: true, capture: true });
+}
 
 // ───────────────────────── CrazyGames lifecycle · PC layout · keyboard ─────────────────────────
 const SIDE_PANEL_MIN_W = 980;
@@ -4625,6 +4636,35 @@ window.addEventListener(
   },
   true,
 );
+/** True when the wheel would scroll a scrollable list inside the game (e.g. the codex) rather than the page. */
+function wheelScrollsInside(target: EventTarget | null, dx: number, dy: number): boolean {
+  let el = target instanceof Element ? target : null;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const st = window.getComputedStyle(el);
+    if (dy !== 0 && (st.overflowY === 'auto' || st.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+      if ((dy < 0 && el.scrollTop > 0) || (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return true;
+    }
+    if (dx !== 0 && (st.overflowX === 'auto' || st.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1) {
+      if ((dx < 0 && el.scrollLeft > 0) || (dx > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1)) return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+// Stop the mouse wheel from scrolling the CrazyGames parent page; in-game lists still scroll.
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (e.ctrlKey || !wheelScrollsInside(e.target, e.deltaX, e.deltaY)) e.preventDefault();
+  },
+  { passive: false },
+);
+// No browser right-click menu over the game (text fields keep theirs).
+window.addEventListener('contextmenu', (e) => {
+  const tgt = e.target as HTMLElement | null;
+  if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) return;
+  e.preventDefault();
+});
 const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
 window.addEventListener(
   'keydown',
