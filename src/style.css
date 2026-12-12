@@ -4300,6 +4300,9 @@ button .ui-ic {
 .upg-title > span {
   flex: none;
 }
+.upg-title.upg-sub {
+  margin-top: 1px;
+}
 .upg-title > .upg-name {
   flex: 0 1 auto;
   min-width: 0;
