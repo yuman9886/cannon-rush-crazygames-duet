@@ -1,3 +1,4 @@
+declare const __GAME_VERSION__: string;
 import '@fontsource/lilita-one/400.css';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
@@ -4517,6 +4518,7 @@ window.addEventListener('focus', () => syncGemFromResume(false));
 window.addEventListener('storage', (e) => {
   if (e.key === SAVE_KEY) syncGemFromResume(true);
 });
+setText('homeVersion', `v${__GAME_VERSION__}`);
 window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 // iOS can pause audio at any time (calls, Siri, other apps); resume on the next tap or click.
 for (const ev of ['touchend', 'click'] as const) {

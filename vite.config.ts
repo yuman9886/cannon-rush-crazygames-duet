@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
+
+// Player-facing version shown on the home screen; bump "version" in package.json for each release.
+const GAME_VERSION: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 
 const BUILD_ID = (process.env.GITHUB_SHA || '').slice(0, 8) || String(Date.now())
 
@@ -21,6 +25,7 @@ export default defineConfig({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(BUILD_ID),
+    __GAME_VERSION__: JSON.stringify(GAME_VERSION),
   },
   plugins: [emitVersionJson()],
   devtools: {
