@@ -86,12 +86,10 @@ export function renderChips(view: CardView): string {
   return `<div class="st-row">${chips}${badges}</div>`;
 }
 
-/** Chips row + expandable full description. `key` identifies the row for the expanded set. */
-export function renderCard(view: CardView, detail: string, key: string, expanded: boolean): string {
+/** Chips row + full description (hidden; shown in the stat info popup on tap). `key` identifies the row. */
+export function renderCard(view: CardView, detail: string, key: string): string {
   const esc = detail.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  return `<div class="st-card${expanded ? ' is-open' : ''}" data-upg-more="${key}">${renderChips(view)}<span class="st-more" aria-hidden="true">${
-    expanded ? '▴' : 'ⓘ'
-  }</span><div class="st-detail">${esc}</div></div>`;
+  return `<div class="st-card" data-upg-more="${key}">${renderChips(view)}<span class="st-more" aria-hidden="true">ⓘ</span><div class="st-detail">${esc}</div></div>`;
 }
 
 // ── Stats tab ──

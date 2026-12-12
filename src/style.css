@@ -4097,14 +4097,6 @@ button .ui-ic {
 }
 .st-detail {
   display: none;
-  margin-top: 4px;
-  font-size: 10px;
-  line-height: 1.3;
-  color: #d6b28d;
-  font-weight: 700;
-}
-.st-card.is-open .st-detail {
-  display: block;
 }
 .evo-ic {
   width: 15px;
@@ -4148,4 +4140,74 @@ button .ui-ic {
   height: 30px;
   flex: 0 0 30px;
   object-fit: contain;
+}
+
+/* Forge stat info popup */
+.stinfo-box {
+  max-width: 320px;
+  text-align: left;
+}
+.stinfo-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.stinfo-art {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
+}
+.stinfo-art.is-art {
+  width: 52px;
+  height: 52px;
+}
+.stinfo-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fef3c7;
+  line-height: 1.2;
+}
+.stinfo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+}
+.stinfo-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fef3c7;
+}
+.stinfo-item .st-ic {
+  width: 22px;
+  height: 22px;
+}
+.stinfo-lbl {
+  flex: 1;
+  color: #d6b28d;
+}
+.stinfo-val {
+  font-weight: 900;
+}
+.stinfo-fx .fx-badge {
+  font-size: 11.5px;
+  line-height: 22px;
+}
+.stinfo-fx .fx-ic {
+  width: 22px;
+  height: 22px;
+}
+.stinfo-desc {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e7d3b8;
+  font-weight: 700;
 }
