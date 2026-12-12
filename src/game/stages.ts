@@ -1075,6 +1075,13 @@ function roundAchieveGold(v: number): number {
   return Math.round(capped / step) * step;
 }
 
+// Ramps a reward multiplier from 1 (tier <= fromTier) to maxMult (tier >= toTier).
+// Used to lift tracks that pay too little once players pass ~ST 50 (see docs/achievement-balance.md).
+function achieveLateBoost(tier: number, fromTier: number, toTier: number, maxMult: number): number {
+  const k = Math.max(0, Math.min(1, (tier - fromTier) / Math.max(1, toTier - fromTier)));
+  return 1 + (maxMult - 1) * k;
+}
+
 export interface AchieveTrackDef {
   id: AchieveTrackId;
   icon: string;
@@ -1110,7 +1117,10 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: 'Annihilator',
     getCur: (s) => s.stats?.totalKills ?? 0,
     getTarget: (t) => 1000 + 1250 * t + 250 * t * t,
-    getReward: (t) => roundAchieveGold((200 + 350 * t + 220 * t * t) * Math.pow(1.06, t)),
+    // Kill tiers come fast early (Lv.6 by ~ST 10), so early tiers are capped by 250·1.55^t;
+    // the cap stops binding at Lv.15 (~ST 40), leaving ST 50+ rewards unchanged.
+    getReward: (t) =>
+      roundAchieveGold(Math.min((200 + 350 * t + 220 * t * t) * Math.pow(1.06, t), 250 * Math.pow(1.55, t))),
     formatDesc: (target) => `Defeat ${target.toLocaleString()} enemies`,
   },
   {
@@ -1119,7 +1129,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: 'Boss Slayer',
     getCur: (s) => s.stats?.bossKills ?? 0,
     getTarget: (t) => (5 * (t + 1) * (t + 2)) / 2,
-    getReward: (t) => roundAchieveGold(350 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t)),
+    getReward: (t) => roundAchieveGold(350 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t) * achieveLateBoost(t, 4, 8, 8)),
     formatDesc: (target) => `Slay ${target.toLocaleString()} bosses`,
   },
   {
@@ -1128,7 +1138,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: 'Siege Breaker',
     getCur: (s) => countUniqueModeClears(s, isSiegeStage),
     getTarget: (t) => (t === 0 ? 1 : t * 2),
-    getReward: (t) => roundAchieveGold(450 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t)),
+    getReward: (t) => roundAchieveGold(450 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t) * achieveLateBoost(t, 5, 9, 2)),
     formatDesc: (target) => `Win ${target.toLocaleString()} unique Castle Sieges (Hard ×2)`,
   },
   {
@@ -1137,7 +1147,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: 'Titan Hunter',
     getCur: (s) => countUniqueModeClears(s, (st) => isRaidStage(st) || isGolemStage(st)),
     getTarget: (t) => (t === 0 ? 1 : t * 2),
-    getReward: (t) => roundAchieveGold(600 * Math.pow(t + 1, 1.7) * Math.pow(1.40, t)),
+    getReward: (t) => roundAchieveGold(600 * Math.pow(t + 1, 1.7) * Math.pow(1.40, t) * achieveLateBoost(t, 5, 9, 2.2)),
     formatDesc: (target) => `Slay ${target.toLocaleString()} unique Colossi/Golems (Hard ×2)`,
   },
   {
@@ -1146,7 +1156,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: 'Hero Commander',
     getCur: (s) => countUniqueModeClears(s, isHeroStage),
     getTarget: (t) => (t === 0 ? 1 : t * 2),
-    getReward: (t) => roundAchieveGold(750 * Math.pow(t + 1, 1.7) * Math.pow(1.68, t)),
+    getReward: (t) => roundAchieveGold(750 * Math.pow(t + 1, 1.7) * Math.pow(1.68, t) * achieveLateBoost(t, 3, 6, 3)),
     formatDesc: (target) => `Win ${target.toLocaleString()} unique Hero Arenas (Hard ×2)`,
   },
 ];
