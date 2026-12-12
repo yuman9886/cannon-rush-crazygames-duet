@@ -174,6 +174,19 @@ import {
   requestMidgameAd,
 } from './game/ads';
 import { storeGet, storeSet, storeRemove, migrateLocalProgressToCg } from './game/storage';
+import {
+  renderCard,
+  renderChips,
+  uiImg,
+  basicStatView,
+  soldierHpView,
+  chargeCritView,
+  eliteGuardView,
+  masteryView,
+  cannonView,
+  heroView,
+  skillView,
+} from './game/forgeView';
 
 let pendingUpdateVer: string | null = null;
 let updateReloading = false;
@@ -243,6 +256,25 @@ function cardIconHtml(icon: string): string {
   return icon === '🪙' ? COIN_IC : icon;
 }
 const RUBY_IC = uiIconHtml('icon-ruby.webp');
+/** Forge rows whose full description is expanded (tap the stat chips). */
+const upgOpen = new Set<string>();
+function setCard(id: string, html: string): void {
+  const el = $id(id);
+  if (el && el.innerHTML !== html) el.innerHTML = html;
+}
+const CANNON_ART: Record<CannonKey, string> = { royal: 'props/cannon-royal.webp', frost: 'props/cannon-frost.webp', siege: 'props/cannon-siege.webp' };
+const HERO_ART: Record<HeroKey, string> = {
+  paladin: 'units/paladin.webp',
+  archmage: 'units/hero-archmage.webp',
+  lancer: 'units/hero-lancer.webp',
+  bannerman: 'units/hero-bannerman.webp',
+};
+const EVO_ICON_FILE: Record<SkillKey, string> = {
+  poison: 'evo-poison.webp',
+  freeze: 'evo-freeze.webp',
+  snipe: 'evo-snipe.webp',
+  meteor: 'evo-meteor.webp',
+};
 const SKILL_ICON_FILE: Record<SkillKey, string> = {
   poison: 'icon-sk-poison.webp',
   freeze: 'icon-sk-freeze.webp',
@@ -896,7 +928,7 @@ function syncUI(): void {
     const lvEl = $id(`lv_${k}`);
     const btn = $id(`buy_${k}`);
     if (k === 'multi') {
-      setText('title_multi', '👥 Multi-shot');
+      setText('title_multi', 'Multi-shot');
     }
     const cost = upgCost(S, k);
     if (lvEl) {
@@ -918,7 +950,7 @@ function syncUI(): void {
     } else {
       descMsg = `Gold from kills +${(step * 100).toFixed(1)}%`;
     }
-    setText(`desc_${k}`, descMsg);
+    setCard(`desc_${k}`, renderCard(basicStatView(k, lv), descMsg, k, upgOpen.has(k)));
     if (btn) {
       btn.innerHTML = isMax ? 'MAX' : `${COIN_IC} ${formatGold(cost)}`;
       btn.className = !isMax && S.gold >= cost ? 'b-gold' : 'b-off';
@@ -933,11 +965,16 @@ function syncUI(): void {
     hpLvEl.textContent = hpMax ? `Lv.${hpLvNow} MAX` : `Lv.${hpLvNow}/${SOLDIER_HP_MAX_LV}`;
     hpLvEl.style.color = hpMax ? '#fde047' : '#93c5fd';
   }
-  setText(
+  setCard(
     'desc_soldierHp',
-    hpMax
-      ? `Base troop HP maxed (HP ${hpLvNow} · heavy troops HP ${hpLvNow * 2})`
-      : `Base troop HP +1 (now HP ${hpLvNow} · heavy troops HP ${hpLvNow * 2})`,
+    renderCard(
+      soldierHpView(hpLvNow),
+      hpMax
+        ? `Base troop HP maxed (HP ${hpLvNow} · heavy troops HP ${hpLvNow * 2})`
+        : `Base troop HP +1 (now HP ${hpLvNow} · heavy troops HP ${hpLvNow * 2})`,
+      'soldierHp',
+      upgOpen.has('soldierHp'),
+    ),
   );
   const hpBtn = $id('buy_soldierHp');
   if (hpBtn) {
@@ -957,9 +994,14 @@ function syncUI(): void {
       ccLvEl.textContent = ccMax ? `Lv.${ccLv} MAX` : `Lv.${ccLv}/${MAX_AWAKEN_UPG_LV}`;
       ccLvEl.style.color = '#fde047';
     }
-    setText(
+    setCard(
       'desc_chargeCrit',
-      `First-hit crit ${Math.round(getChargeCritChance(ccLv) * 100)}% (×1.8) · hero move/attack speed +${(getHeroAwakenBoost(ccLv) * 100).toFixed(1)}%`,
+      renderCard(
+        chargeCritView(ccLv),
+        `First-hit crit ${Math.round(getChargeCritChance(ccLv) * 100)}% (×1.8) · hero move/attack speed +${(getHeroAwakenBoost(ccLv) * 100).toFixed(1)}%`,
+        'chargeCrit',
+        upgOpen.has('chargeCrit'),
+      ),
     );
     const ccBtn = $id('buy_chargeCrit');
     if (ccBtn) {
@@ -979,9 +1021,14 @@ function syncUI(): void {
       egLvEl.textContent = egMax ? `Lv.${egLv} MAX` : `Lv.${egLv}/${MAX_AWAKEN_UPG_LV}`;
       egLvEl.style.color = '#fde047';
     }
-    setText(
+    setCard(
       'desc_eliteGuard',
-      `${Math.round(getEliteGuardChance(egLv) * 100)}% chance per shot to deploy a 2× HP, +15% speed elite`,
+      renderCard(
+        eliteGuardView(egLv),
+        `${Math.round(getEliteGuardChance(egLv) * 100)}% chance per shot to deploy a 2× HP, +15% speed elite`,
+        'eliteGuard',
+        upgOpen.has('eliteGuard'),
+      ),
     );
     const egBtn = $id('buy_eliteGuard');
     if (egBtn) {
@@ -1009,7 +1056,7 @@ function syncUI(): void {
       const bonusPct = (getMasteryBonus(k, lv) * 100).toFixed(1);
       const nextPct = (getMasteryNextStep(k, lv) * 100).toFixed(1);
       const label = k === 'atk' ? 'All damage' : k === 'hp' ? 'Troop & hero toughness' : 'All Gold earned';
-      setText(`desc_m_${k}`, `${label} +${bonusPct}% (next +${nextPct}%)`);
+      setCard(`desc_m_${k}`, renderCard(masteryView(k, lv), `${label} +${bonusPct}% (next +${nextPct}%)`, `m_${k}`, upgOpen.has(`m_${k}`)));
       const bulk = masteryBulkCost(lv, masteryBuyMult);
       const btn = $id(`buy_m_${k}`);
       if (btn) {
@@ -1041,7 +1088,7 @@ function syncUI(): void {
   $id('upgPaneSkill')?.classList.toggle('hidden', upgSubTab !== 'skill');
 
   // Cannon class shop, equip & upgrade
-  setText('equippedCannonLbl', `${eqCan.icon} ${eqCan.name} Lv.${S.cannonLv?.[eqCan.id] ?? 1}`);
+  setHtml('equippedCannonLbl', `${uiImg(CANNON_ART[eqCan.id], 'ui-ic')} ${eqCan.name} Lv.${S.cannonLv?.[eqCan.id] ?? 1}`);
   for (const cn of CANNONS) {
     const owned = S.cannons.includes(cn.id);
     const equipped = S.equippedCannon === cn.id;
@@ -1058,7 +1105,8 @@ function syncUI(): void {
       lvEl.classList.toggle('hidden', !owned);
     }
     if (descEl) {
-      descEl.textContent = getCannonDesc(cn.id, owned ? lv : 1);
+      const key = `cn_${cn.id}`;
+      setCard(`descCannon_${cn.id}`, renderCard(cannonView(cn.id, owned ? lv : 1, owned), getCannonDesc(cn.id, owned ? lv : 1), key, upgOpen.has(key)));
     }
     if (stEl) {
       if (equipped) {
@@ -1098,7 +1146,7 @@ function syncUI(): void {
 
   // Hero class shop, equip & upgrade
   const eqHeroDef = HERO_MAP[S.equippedHero ?? 'paladin'] ?? HERO_MAP.paladin;
-  setText('equippedHeroLbl', `${eqHeroDef.icon} ${eqHeroDef.name} Lv.${S.heroLv?.[eqHeroDef.id] ?? 1}`);
+  setHtml('equippedHeroLbl', `${uiImg(HERO_ART[eqHeroDef.id], 'ui-ic')} ${eqHeroDef.name} Lv.${S.heroLv?.[eqHeroDef.id] ?? 1}`);
   for (const hr of HEROES) {
     const owned = (S.heroes ?? ['paladin']).includes(hr.id);
     const equipped = (S.equippedHero ?? 'paladin') === hr.id;
@@ -1115,7 +1163,8 @@ function syncUI(): void {
       lvEl.classList.toggle('hidden', !owned);
     }
     if (descEl) {
-      descEl.textContent = getHeroDesc(hr.id, owned ? lv : 1);
+      const key = `hr_${hr.id}`;
+      setCard(`descHero_${hr.id}`, renderCard(heroView(hr.id, owned ? lv : 1, owned), getHeroDesc(hr.id, owned ? lv : 1), key, upgOpen.has(key)));
     }
     if (stEl) {
       if (equipped) {
@@ -1162,9 +1211,9 @@ function syncUI(): void {
     const eqId = S.equippedSkills[i];
     if (eqId) {
       const evo = Boolean(S.skillEvo?.[eqId]);
-      const ico = evo ? SKILL_EVO_META[eqId].icon : SKILL_MAP[eqId].icon;
+      const ico = uiIconHtml(evo ? EVO_ICON_FILE[eqId] : SKILL_ICON_FILE[eqId]);
       const sh = evo ? SKILL_EVO_META[eqId].short : SKILL_MAP[eqId].short;
-      setText(`skillSlot${i}`, `${i + 1}: ${ico} ${sh}`);
+      setHtml(`skillSlot${i}`, `${i + 1}: ${ico} ${sh}`);
     } else {
       setText(`skillSlot${i}`, `${i + 1}: Empty`);
     }
@@ -1188,13 +1237,18 @@ function syncUI(): void {
       lvEl.classList.toggle('hidden', !owned);
     }
     if (descEl) {
-      descEl.textContent = getSkillDesc(sk.id, owned ? lv : 1);
+      const key = `sk_${sk.id}`;
+      setCard(`descSkill_${sk.id}`, renderCard(skillView(sk.id, owned ? lv : 1, owned, evo), `${getSkillDesc(sk.id, owned ? lv : 1)}${owned && (isMax || evo) ? ` · ${evoMeta.name}: ${evoMeta.desc}` : ''}`, key, upgOpen.has(key)));
+      const icEl = $id(`icSkill_${sk.id}`) as HTMLImageElement | null;
+      if (icEl) icEl.src = `${UI_ICON_BASE}assets/ui/${evo ? EVO_ICON_FILE[sk.id] : SKILL_ICON_FILE[sk.id]}`;
     }
     if (evoDescEl) {
       if (owned && (isMax || evo)) {
-        evoDescEl.textContent = evo
-          ? `✨ ${evoMeta.name} · ${evoMeta.desc}`
-          : `✨ Lv.10 Evolution: ${evoMeta.name} — ${evoMeta.desc}`;
+        const evoIc = uiIconHtml(EVO_ICON_FILE[sk.id], 'ui-ic evo-ic');
+        evoDescEl.innerHTML = evo
+          ? `${evoIc} ${evoMeta.name}`
+          : `${evoIc} Lv.10 evolution: ${evoMeta.name}`;
+        evoDescEl.title = evoMeta.desc;
         evoDescEl.classList.remove('hidden');
       } else {
         evoDescEl.classList.add('hidden');
@@ -2271,7 +2325,11 @@ function shopItemRow(
     : owned
       ? `<button type="button" class="b-wood" data-shop-equip="${kind}:${id}">Equip</button>`
       : `<button type="button" class="${S.rubies >= cost ? 'b-red' : 'b-off'}" data-shop-buy="${kind}:${id}">${RUBY_IC} ${cost}</button>`;
-  return `<div class="shop-item${equipped ? ' is-equipped' : ''}"><span class="shop-swatch" style="background:${swatch}"></span><div class="shop-item-main"><div>${name}</div><div class="shop-item-sub">${sub}</div></div>${btn}</div>`;
+  const art =
+    kind === 'frame' ? `ui/frame-${id}.webp` : kind === 'cannon' ? 'props/cannon-royal.webp' : 'units/blue-royal.webp';
+  const prev = `<span class="shop-prev shop-prev-${kind}" style="--sw:${swatch}">${uiImg(art, 'shop-prev-img')}</span>`;
+  const label = name.replace(/^[^A-Za-z0-9]+\s*/, '');
+  return `<div class="shop-item${equipped ? ' is-equipped' : ''}">${prev}<div class="shop-item-main"><div>${label}</div><div class="shop-item-sub">${sub}</div></div>${btn}</div>`;
 }
 
 function renderShopModal(): void {
@@ -2291,15 +2349,15 @@ function renderShopModal(): void {
     const resetBtn = (kind: string, isDefault: boolean): string =>
       isDefault ? '' : `<button type="button" class="b-wood" data-shop-equip="${kind}:default">Default</button>`;
     body.innerHTML = `
-      <div class="shop-sec-title"><span>🎯 Cannon Skins</span>${resetBtn('cannon', S.equippedCannonSkin === 'default')}</div>
+      <div class="shop-sec-title"><span>${uiImg('props/cannon-royal.webp', 'ui-ic')} Cannon Skins</span>${resetBtn('cannon', S.equippedCannonSkin === 'default')}</div>
       ${CANNON_SKINS.map((d) =>
         shopItemRow('cannon', d.id, d.name, d.cost, 'Cannon tint + muzzle ring color', d.ring, S.ownedCannonSkins.includes(d.id), S.equippedCannonSkin === d.id),
       ).join('')}
-      <div class="shop-sec-title"><span>🛡️ Army Themes</span>${resetBtn('soldier', S.equippedSoldierTheme === 'default')}</div>
+      <div class="shop-sec-title"><span>${uiImg('units/blue-royal.webp', 'ui-ic')} Army Themes</span>${resetBtn('soldier', S.equippedSoldierTheme === 'default')}</div>
       ${SOLDIER_THEMES.map((d) =>
         shopItemRow('soldier', d.id, d.name, d.cost, 'Troop color (battle buff colors take priority)', hexCol(d.tint), S.ownedSoldierThemes.includes(d.id), S.equippedSoldierTheme === d.id),
       ).join('')}
-      <div class="shop-sec-title"><span>🏅 Frames · Titles</span>${resetBtn('frame', S.equippedFrame === 'default')}</div>
+      <div class="shop-sec-title"><span>${uiImg('ui/frame-royal_gold.webp', 'ui-ic')} Frames · Titles</span>${resetBtn('frame', S.equippedFrame === 'default')}</div>
       ${PROFILE_FRAMES.map((d) =>
         shopItemRow('frame', d.id, d.name, d.cost, `Title “${d.title}” · shown on your Codex profile`, 'transparent', S.ownedFrames.includes(d.id), S.equippedFrame === d.id),
       ).join('')}
@@ -2313,10 +2371,10 @@ function renderShopModal(): void {
         : `<button type="button" class="${S.rubies >= cost ? 'b-red' : 'b-off'}" data-shop-hero="${id}">${RUBY_IC} ${cost} · Unlock</button>`;
       return `
       <div class="shop-item shop-special">
-        <div class="shop-special-icon">${def.icon}</div>
+        <div class="shop-special-icon">${uiImg(HERO_ART[id], 'shop-hero-art')}</div>
         <div style="font-size:14px;font-weight:900">${def.name} · ${label}</div>
-        <div class="shop-item-sub">${def.desc}</div>
-        <div class="shop-item-sub">Equippable in battle · Gold upgrades Lv.1-10 · stays unlocked after upgrade resets</div>
+        ${renderChips(heroView(id, 1, false))}
+        <div class="shop-item-sub">Gold upgrades Lv.1–10 · kept after upgrade resets</div>
         ${btn}
       </div>`;
     };
@@ -2328,8 +2386,8 @@ function renderShopModal(): void {
     const gemFull = S.powerGems >= MAX_POWER_GEMS;
     const canGem = !gemFull && S.rubies >= SHOP_GEM_REFILL_RUBY;
     body.innerHTML = `
-      <div class="shop-item"><span style="font-size:20px">📺</span><div class="shop-item-main"><div>Free Royal Rubies (+${SHOP_FREE_RUBY_AMT} ${RUBY_IC} · ${used}/${SHOP_FREE_RUBY_DAILY_MAX} today)</div><div class="shop-item-sub">Granted right after the ad · resets daily at midnight</div></div><button type="button" class="${adLeft && !shopRubyAdBusy ? 'b-gold' : 'b-off'}" data-shop-ruby-ad="1"${adLeft && !shopRubyAdBusy ? '' : ' disabled'}>${adLeft ? '📺 Get' : adOk ? 'Used up' : 'Ads unavailable'}</button></div>
-      <div class="shop-item"><span style="font-size:20px">💎</span><div class="shop-item-main"><div>Instant Power Gem refill (${S.powerGems}/${MAX_POWER_GEMS})</div><div class="shop-item-sub">${SHOP_GEM_REFILL_RUBY} Royal Rubies → ${MAX_POWER_GEMS}/${MAX_POWER_GEMS} instantly</div></div><button type="button" class="${canGem ? 'b-red' : 'b-off'}" data-shop-gem="1"${canGem ? '' : ' disabled'}>${gemFull ? 'Full' : `${RUBY_IC} ${SHOP_GEM_REFILL_RUBY}`}</button></div>
+      <div class="shop-item">${uiImg('ui/icon-ad.webp', 'shop-sup-ic')}<div class="shop-item-main"><div>Free Royal Rubies (+${SHOP_FREE_RUBY_AMT} ${RUBY_IC} · ${used}/${SHOP_FREE_RUBY_DAILY_MAX} today)</div><div class="shop-item-sub">Granted right after the ad · resets daily at midnight</div></div><button type="button" class="${adLeft && !shopRubyAdBusy ? 'b-gold' : 'b-off'}" data-shop-ruby-ad="1"${adLeft && !shopRubyAdBusy ? '' : ' disabled'}>${adLeft ? `${uiImg('ui/icon-ad.webp', 'ui-ic')} Get` : adOk ? 'Used up' : 'Ads unavailable'}</button></div>
+      <div class="shop-item">${uiImg('ui/icon-gem-full.webp', 'shop-sup-ic')}<div class="shop-item-main"><div>Instant Power Gem refill (${S.powerGems}/${MAX_POWER_GEMS})</div><div class="shop-item-sub">${SHOP_GEM_REFILL_RUBY} Royal Rubies → ${MAX_POWER_GEMS}/${MAX_POWER_GEMS} instantly</div></div><button type="button" class="${canGem ? 'b-red' : 'b-off'}" data-shop-gem="1"${canGem ? '' : ' disabled'}>${gemFull ? 'Full' : `${RUBY_IC} ${SHOP_GEM_REFILL_RUBY}`}</button></div>
     `;
   }
 }
@@ -4212,6 +4270,19 @@ let snipeSuppressClickUntil = 0;
   window.addEventListener('pointercancel', (e) => onEnd(e, false));
   window.addEventListener('blur', () => finishSnipe(false));
 }
+// Forge cards: tap the stat chips to show / hide the full description
+document.addEventListener('click', (e) => {
+  const card = (e.target as HTMLElement | null)?.closest?.('[data-upg-more]') as HTMLElement | null;
+  const key = card?.dataset.upgMore;
+  if (!card || !key) return;
+  const open = !upgOpen.has(key);
+  if (open) upgOpen.add(key);
+  else upgOpen.delete(key);
+  card.classList.toggle('is-open', open);
+  const more = card.querySelector('.st-more');
+  if (more) more.textContent = open ? '▴' : 'ⓘ';
+});
+
 document.addEventListener('click', (e) => {
   const target = e.target as HTMLElement | null;
   if (target && target.id === 'leaderboardModal') {
