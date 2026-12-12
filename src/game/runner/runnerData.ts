@@ -124,14 +124,16 @@ export const ENEMY_UNIT_GAP = 40;
 export const ENEMY_WAVE_SPAN = 270;
 /**
  * Boss HP as a share of the reference army (best gate in every row, half of enemy losses,
- * no gimmick). 0.8: raised from 0.7 on 2026-12-12 after playtests felt easy [tuning knob].
+ * no gimmick, the worst single Siege Giant hit). 0.85 since 2026-12-12, so one giant hit still wins even on Fortress Road (boss ×1.12) [tuning knob].
  */
-export const BOSS_SHARE = 0.8;
+export const BOSS_SHARE = 0.85;
 /**
  * The boss is measured against a run that takes the best gate every row and half of each
  * enemy wave's losses. Early hits compound through later ×2 gates, so dodging matters too.
  */
 export const BOSS_REF_HITS = 0.5;
+/** Siege Giant hits the boss reference allows for (0 or 1). */
+export const BOSS_REF_GIANT_HITS = 1;
 /**
  * Siege Giants: a few runs' worth of gate rows have a giant standing in the lane of the best gate,
  * GIANT_LEAD units before the row. Walking into one costs GIANT_LOSS_SHARE of the army (Iron
@@ -392,16 +394,14 @@ export const RUNNER_BOSS = {
  * and `hitShare` of each enemy wave's loss taken (1 = walked into every enemy, 0 = dodged all).
  * Every gate op is monotonic, so taking the best op each row is optimal.
  */
-export function bestArmy(plan: RunnerPlan, hitShare = 1, giantHits = 0): number {
+export function bestArmy(plan: RunnerPlan, hitShare = 1, giantHits: number | number[] = 0): number {
   const none = gimmickMods(null);
+  // Which giants (by the gate row they guard) the run walks into: the first N, or listed rows.
+  const hitRows = Array.isArray(giantHits) ? giantHits : plan.giants.slice(0, giantHits).map((g) => g.rowIdx);
   let n = 1;
-  let giantsLeft = giantHits;
   for (const e of plan.events) {
     if (e.kind === 'gates') {
-      if (giantsLeft > 0 && plan.giants.some((g) => g.rowIdx === e.rowIdx)) {
-        n -= giantLoss(n, none);
-        giantsLeft--;
-      }
+      if (hitRows.includes(e.rowIdx) && plan.giants.some((g) => g.rowIdx === e.rowIdx)) n -= giantLoss(n, none);
       const ops = modOps(e.baseOps, e.rowIdx, plan.road, none);
       n = Math.max(...ops.map((op) => applyOp(n, op)));
     } else n = Math.max(0, n - Math.round(enemyLoss(e, plan.unitPower, none) * hitShare));
@@ -409,9 +409,18 @@ export function bestArmy(plan: RunnerPlan, hitShare = 1, giantHits = 0): number 
   return n;
 }
 
+/**
+ * The army the boss is measured against: best gates, half of each wave's losses, and one Siege
+ * Giant hit (whichever of the run's giants hurts most), so one giant hit can still win.
+ */
+export function refArmy(plan: RunnerPlan): number {
+  if (BOSS_REF_GIANT_HITS <= 0 || !plan.giants.length) return bestArmy(plan, BOSS_REF_HITS);
+  return Math.min(...plan.giants.map((g) => bestArmy(plan, BOSS_REF_HITS, [g.rowIdx])));
+}
+
 /** Boss HP at the end of the road, in soldiers the army must spend to beat it. */
 export function finaleGuards(plan: RunnerPlan, mods: GimmickMods): number {
-  return Math.max(1, Math.ceil(bestArmy(plan, BOSS_REF_HITS) * BOSS_SHARE * plan.road.finaleMult * mods.finaleMult));
+  return Math.max(1, Math.ceil(refArmy(plan) * BOSS_SHARE * plan.road.finaleMult * mods.finaleMult));
 }
 
 export interface RunnerReward {
@@ -424,7 +433,7 @@ export interface RunnerReward {
 /** Ruby-first reward (doc 4.5): log curve so a strong army still gains from better play. */
 export function runnerReward(win: boolean, armyAtCastle: number, guards: number, stage: number, s: SaveData, mods: GimmickMods): RunnerReward {
   if (!win) return { win: false, mult: 0, rubies: 10, gold: 0 };
-  // The boss needs about 80% of the reference army, so a win is worth a lot and surplus adds up to ×2.
+  // The boss needs about 85% of the reference army, so a win is worth a lot and surplus adds up to ×2.
   const ratio = Math.max(1, armyAtCastle / Math.max(1, guards));
   const mult = Math.min(2, 1 + 2 * (ratio - 1));
   const rubies = Math.round((20 + 15 * mult) * mods.rewardMult);
