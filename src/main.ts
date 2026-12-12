@@ -730,6 +730,20 @@ async function refreshGlobalInfiniteGems(force = false, notifyChange = false): P
   }
 }
 
+/** Spend Royal Rubies for a full Power Gem refill. Returns true when it went through. */
+function refillGemsWithRubies(): boolean {
+  const st = syncPowerGems(S);
+  if (st.changed) save();
+  if (S.powerGems >= MAX_POWER_GEMS || S.rubies < SHOP_GEM_REFILL_RUBY) return false;
+  S.rubies -= SHOP_GEM_REFILL_RUBY;
+  refillPowerGemsFull(S);
+  save();
+  syncUI();
+  sfx.goblinKill();
+  showToast(`💎 Power Gems refilled! (${MAX_POWER_GEMS}/${MAX_POWER_GEMS}) · -${SHOP_GEM_REFILL_RUBY} Royal Rubies`);
+  return true;
+}
+
 function renderGemModal(st: PowerGemSyncResult): void {
   if (globalInfiniteGems) {
     const slotsInf = $id('gemModalSlots');
@@ -782,15 +796,18 @@ function renderGemModal(st: PowerGemSyncResult): void {
     const isFull = st.gems >= MAX_POWER_GEMS;
     const adOk = AD_REWARD_ENABLED && canShowRewarded();
     const labelSpan = adBtn.firstElementChild as HTMLElement | null;
+    // Ads off (Basic Launch, no fill, AdBlock): the same button refills with Royal Rubies instead.
+    const rubyOk = !isFull && !adOk && S.rubies >= SHOP_GEM_REFILL_RUBY;
     if (labelSpan) {
-      labelSpan.textContent = isFull
-        ? '✅ Already full'
-        : adOk
-          ? `📺 Watch ad to refill (${MAX_POWER_GEMS}/${MAX_POWER_GEMS})`
-          : `📺 Ads unavailable · refill in the Shop with ${SHOP_GEM_REFILL_RUBY} Royal Rubies`;
+      if (isFull) labelSpan.textContent = '✅ Already full';
+      else if (adOk) labelSpan.textContent = `📺 Watch ad to refill (${MAX_POWER_GEMS}/${MAX_POWER_GEMS})`;
+      else if (rubyOk)
+        labelSpan.innerHTML = `💎 Refill now (${MAX_POWER_GEMS}/${MAX_POWER_GEMS}) · ${RUBY_IC} ${SHOP_GEM_REFILL_RUBY}`;
+      else
+        labelSpan.innerHTML = `💎 Refill needs ${RUBY_IC} ${SHOP_GEM_REFILL_RUBY} Royal Rubies (you have ${S.rubies})`;
     }
-    adBtn.className = isFull || !adOk ? 'b-off gem-ad-btn' : 'b-emerald gem-ad-btn';
-    adBtn.disabled = isFull || !adOk;
+    adBtn.className = adOk && !isFull ? 'b-emerald gem-ad-btn' : rubyOk ? 'b-red gem-ad-btn' : 'b-off gem-ad-btn';
+    adBtn.disabled = isFull || (!adOk && !rubyOk);
   }
   if (soonTag) {
     soonTag.classList.add('hidden');
@@ -2489,15 +2506,7 @@ function handleShopClick(btn: HTMLButtonElement): void {
     return;
   }
   if (btn.dataset.shopGem) {
-    const st = syncPowerGems(S);
-    if (st.changed) save();
-    if (S.powerGems >= MAX_POWER_GEMS || S.rubies < SHOP_GEM_REFILL_RUBY) return renderShopModal();
-    S.rubies -= SHOP_GEM_REFILL_RUBY;
-    refillPowerGemsFull(S);
-    save();
-    syncUI();
-    sfx.goblinKill();
-    showToast(`💎 Power Gems refilled! (${MAX_POWER_GEMS}/${MAX_POWER_GEMS}) · -${SHOP_GEM_REFILL_RUBY} Royal Rubies`);
+    refillGemsWithRubies();
     renderShopModal();
   }
 }
@@ -3368,6 +3377,11 @@ const actions: Record<string, () => void> = {
       renderGemModal(st);
       return;
     }
+    if (!(AD_REWARD_ENABLED && canShowRewarded())) {
+      refillGemsWithRubies();
+      renderGemModal(syncPowerGems(S));
+      return;
+    }
     adRefillBusy = true;
     void requestRewardedAd('gem_refill', isDevAdSim())
       .then((res) => {
@@ -3383,6 +3397,8 @@ const actions: Record<string, () => void> = {
       })
       .finally(() => {
         adRefillBusy = false;
+        // An ad that failed switches the button to the Ruby refill.
+        if (!$id('gemModal')?.classList.contains('hidden')) renderGemModal(syncPowerGems(S));
       });
   },
   devToggleGlobalInfGems: () => {
