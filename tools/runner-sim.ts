@@ -46,4 +46,11 @@ for (const g of [null, 'banner', 'iron', 'lancer', 'greed'] as (RunnerGimmick | 
   };
   console.log(`${(g ?? 'none').padEnd(6)} boss=${guards}  allHit best=${fmt(all.best)} win=${all.pct}%  halfHit best=${fmt(half.best)} win=${half.pct}%  noHit best=${fmt(none.best)} win=${none.pct}%`);
 }
+{
+  const boss = finaleGuards(plan, gimmickMods(null));
+  const row = (h: number) => [0, 1, 2].map((g) => `${g}giant=${bestArmy(plan, h, g)}`).join(' ');
+  console.log(`giants rows=${plan.giants.map((g) => g.rowIdx + '@lane' + g.lane).join(',')} boss(none)=${boss}`);
+  console.log(`  best gates, no enemy hits: ${row(0)}`);
+  console.log(`  best gates, half enemy hits: ${row(0.5)}`);
+}
 for (const e of plan.events) if (e.kind === 'enemy') console.log(`  enemy d=${e.d} hp=${e.hp} bodies=${e.bodies} units=${e.units.length} loss=${enemyLoss(e, plan.unitPower, gimmickMods(null))}`);

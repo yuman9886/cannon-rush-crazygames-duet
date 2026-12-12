@@ -13,12 +13,16 @@ import {
   buildRunnerPlan,
   enemyLoss,
   finaleGuards,
+  giantLoss,
+  GIANT_LOSS_SHARE,
+  GIANT_HALF_W,
   RUNNER_BOSS,
   gimmickMods,
   isGoodOp,
   modOps,
   opLabel,
   runnerReward,
+  type Giant,
 } from './runnerData';
 import type { EnemyGroup, GateRow, GimmickMods, RunnerGimmick, RunnerPlan } from './runnerData';
 
@@ -92,6 +96,15 @@ interface EnemyView {
   ev: EnemyGroup;
   loss: number;
   units: EnemyUnitView[];
+}
+
+/** A Siege Giant standing in one lane before a gate row. */
+interface GiantView {
+  g: Giant;
+  spr: Phaser.GameObjects.Image;
+  tag: Phaser.GameObjects.Text;
+  /** Seconds since it stomped the army (0 = hasn't). */
+  stompT: number;
 }
 
 interface GateView {
@@ -170,6 +183,8 @@ export class RunnerScene extends Phaser.Scene {
   private roadCanvas: Phaser.Textures.CanvasTexture | null = null;
   private fxGfx!: Phaser.GameObjects.Graphics;
   private hudGfx!: Phaser.GameObjects.Graphics;
+  /** Boss HP under the progress bar while the boss is still beyond the horizon. */
+  private bossChip!: Phaser.GameObjects.Text;
   private crowd: Phaser.GameObjects.Image[] = [];
   private spiral: { x: number; y: number }[] = [];
   private countText!: Phaser.GameObjects.Text;
@@ -192,6 +207,7 @@ export class RunnerScene extends Phaser.Scene {
   private decoKeys: string[] = [];
   private gateViews: GateView[] = [];
   private enemyViews: EnemyView[] = [];
+  private giantViews: GiantView[] = [];
   private pops: Pop[] = [];
   private bursts: Burst[] = [];
   private unitKey = 'unit-blue';
@@ -282,6 +298,7 @@ export class RunnerScene extends Phaser.Scene {
     this.bursts = [];
     this.gateViews = [];
     this.enemyViews = [];
+    this.giantViews = [];
     this.openGates = [];
     this.openGateCaps = [];
     this.bossSlamT = 0;
@@ -297,6 +314,7 @@ export class RunnerScene extends Phaser.Scene {
 
     this.roadGfx = this.add.graphics().setDepth(0);
     this.roadTopGfx = this.add.graphics().setDepth(0.6);
+    this.drawBackdrop();
     const roadId = this.plan.road.id as keyof typeof THEMES;
     this.roadTile = getCustomImage(this, `runner-road-${roadId}`);
     this.sideTile = getCustomImage(this, `runner-side-${roadId}`);
@@ -313,6 +331,11 @@ export class RunnerScene extends Phaser.Scene {
     }
     this.fxGfx = this.add.graphics().setDepth(40);
     this.hudGfx = this.add.graphics().setDepth(60);
+    this.bossChip = this.add
+      .text(W - 56, 32, '', { fontFamily: FONT, fontSize: '16px', color: '#ffe3e3', stroke: '#5a0f0f', strokeThickness: 5 })
+      .setOrigin(1, 0)
+      .setDepth(61)
+      .setVisible(false);
 
     // Crowd formation: sunflower spiral, flattened for the 2.5D view.
     this.spiral = [];
@@ -352,6 +375,7 @@ export class RunnerScene extends Phaser.Scene {
         this.enemyViews.push(this.makeEnemyView(ev));
       }
     }
+    for (const g of this.plan.giants) this.giantViews.push(this.makeGiantView(g));
 
     // The boss at the end of the road.
     const ok = (k: string) => hasCustomAsset(k) && this.textures.exists(k);
@@ -458,6 +482,8 @@ export class RunnerScene extends Phaser.Scene {
         u.fadeT = 0.01;
       }
     }
+    const giant = this.giantViews.find((v) => !v.g.done && v.g.d >= this.dist - 20);
+    if (giant && giant.g.d < this.dist + 600) giant.g.done = true;
     this.phase = this.resumePhase;
     this.addPop(`REVIVED +${this.count}`, '#9fe3ff');
     sfx.heroSpawn();
@@ -654,6 +680,7 @@ export class RunnerScene extends Phaser.Scene {
       gv.row.ops.forEach((op, i) => gv.imgs[i].setTexture(this.gateTex(op)));
     }
     for (const v of this.enemyViews) this.setEnemyShares(v, enemyLoss(v.ev, this.plan.unitPower, this.mods));
+    for (const v of this.giantViews) v.tag.setText(this.giantTagText());
     this.openGates.forEach((img, i) => img.setAlpha(i === best ? 1 : 0.35));
     const def = GIMMICKS[g];
     this.gimmickText.setText(`${def.icon} ${def.name}`);
@@ -664,6 +691,22 @@ export class RunnerScene extends Phaser.Scene {
   }
 
   private processEvents(): void {
+    for (const v of this.giantViews) {
+      if (v.g.done || this.dist < v.g.d) continue;
+      v.g.done = true;
+      if (Math.abs(this.armyX - LANE_CX[v.g.lane]) > this.crowdRadius() + GIANT_HALF_W) continue; // walked around it
+      const loss = giantLoss(this.count, this.mods);
+      this.count = Math.max(0, this.count - loss);
+      v.stompT = 0.01;
+      this.addPop(`👹 −${loss}`, '#ff6b5a');
+      sfx.hit();
+      this.cameras.main.shake(180, 0.008);
+      for (let i = 0; i < 6; i++) this.addBurst(LANE_CX[v.g.lane] + (Math.random() - 0.5) * 50, ARMY_WY - 20 - Math.random() * 30, 0xff6b5a, 26);
+      if (this.count <= 0) {
+        this.fail();
+        return;
+      }
+    }
     for (const gv of this.gateViews) {
       const row = gv.row;
       if (row.done || this.dist < row.d) continue;
@@ -775,6 +818,7 @@ export class RunnerScene extends Phaser.Scene {
     this.drawOpeningGates();
     this.drawGates();
     this.drawEnemies(dt);
+    this.drawGiants(dt);
     this.drawFinale(dt);
     this.drawCannon();
     this.drawCrowd();
@@ -782,13 +826,83 @@ export class RunnerScene extends Phaser.Scene {
     this.drawHud();
   }
 
+  /**
+   * Sky above the horizon: a gradient, a far silhouette for the road type (hills, a pine line or
+   * castle walls) and a haze strip over the far end of the road, so the top of the screen reads as
+   * distance instead of an empty bar. Drawn once; nothing up there scrolls.
+   */
+  private drawBackdrop(): void {
+    const id = this.plan.road.id as keyof typeof THEMES;
+    const th = THEMES[id];
+    const hz = projectPoint(ROAD_L, MAP_TOP).y;
+    const sky = this.add.graphics().setDepth(-1);
+    const mix = (a: number, b: number, t: number) => {
+      const ch = (sh: number) => {
+        const x = (a >> sh) & 255;
+        return Math.round(x + (((b >> sh) & 255) - x) * t) << sh;
+      };
+      return ch(16) | ch(8) | ch(0);
+    };
+    const skyTop = mix(th.sky, 0x101828, id === 'ambush' ? 0.45 : 0.25);
+    const haze = mix(th.sky, 0xffffff, id === 'ambush' ? 0.18 : 0.45);
+    const steps = 24;
+    for (let i = 0; i < steps; i++) {
+      const y0 = (hz * i) / steps;
+      sky.fillStyle(mix(skyTop, haze, i / (steps - 1)), 1);
+      sky.fillRect(0, y0, W, hz / steps + 1);
+    }
+    // Far silhouette standing on the horizon.
+    const far = mix(th.deco, haze, 0.55);
+    const near = mix(th.deco, haze, 0.3);
+    const rnd = (k: number) => {
+      const v = Math.sin(k * 127.1 + this.plan.stage * 3.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const ridge = (color: number, base: number, amp: number, step: number, seed: number, jag: boolean) => {
+      const pts: { x: number; y: number }[] = [{ x: -10, y: hz + 2 }];
+      for (let x = -10, k = 0; x <= W + step; x += step, k++) {
+        const h = base + rnd(seed + k) * amp;
+        if (jag) {
+          pts.push({ x, y: hz - h * 0.35 });
+          pts.push({ x: x + step * 0.5, y: hz - h });
+        } else pts.push({ x, y: hz - h });
+      }
+      pts.push({ x: W + 10, y: hz + 2 });
+      sky.fillStyle(color, 1);
+      fillPoly(sky, pts);
+    };
+    if (id === 'standard') {
+      ridge(far, 26, 22, 70, 1, false);
+      ridge(near, 10, 12, 46, 9, false);
+    } else if (id === 'ambush') {
+      ridge(far, 20, 18, 60, 3, false);
+      ridge(near, 14, 20, 16, 11, true);
+    } else {
+      ridge(far, 18, 16, 80, 5, false);
+      // Castle wall with battlements and two towers.
+      const wallH = 22;
+      sky.fillStyle(near, 1);
+      sky.fillRect(0, hz - wallH, W, wallH + 2);
+      for (let x = 0; x < W; x += 16) sky.fillRect(x, hz - wallH - 7, 9, 8);
+      for (const tx of [W * 0.18, W * 0.8]) {
+        sky.fillRect(tx - 14, hz - wallH - 26, 28, 28);
+        for (let x = tx - 14; x < tx + 14; x += 9) sky.fillRect(x, hz - wallH - 32, 6, 7);
+      }
+    }
+    // Haze over the far end of the road and ground, fading out toward the army.
+    const fog = this.add.graphics().setDepth(0.7);
+    const fogH = 46;
+    for (let i = 0; i < 12; i++) {
+      fog.fillStyle(haze, 0.75 * (1 - i / 12));
+      fog.fillRect(0, hz - 1 + (fogH * i) / 12, W, fogH / 12 + 1);
+    }
+  }
+
   private drawRoad(): void {
     const g = this.roadGfx;
     const th = THEMES[this.plan.road.id];
     g.clear();
     const top = projectPoint(ROAD_L, MAP_TOP).y;
-    g.fillStyle(th.sky, 1);
-    g.fillRect(0, 0, W, top + 1);
     g.fillStyle(th.grass, 1);
     g.fillRect(0, top, W, H - top);
     // Grass bands for a sense of speed.
@@ -1056,6 +1170,35 @@ export class RunnerScene extends Phaser.Scene {
     }
   }
 
+  private drawGiants(dt: number): void {
+    for (const v of this.giantViews) {
+      const wy = this.wyFor(v.g.d);
+      if (!this.visibleWy(wy)) {
+        v.spr.setVisible(false);
+        v.tag.setVisible(false);
+        continue;
+      }
+      if (v.stompT > 0) v.stompT += dt;
+      const x = LANE_CX[v.g.lane];
+      const p = projectPoint(x, wy);
+      // Idle: a slow heavy sway. After a stomp: a short squash.
+      const sway = Math.sin(this.time.now / 420 + v.g.lane) * 1.5;
+      const squash = v.stompT > 0 && v.stompT < 0.35 ? 1 - Math.sin((v.stompT / 0.35) * Math.PI) * 0.12 : 1;
+      const sc = getAssetBaseScale(this, v.spr.texture.key) * unitPerspScale(p.s) * (v.spr.texture.key === 'actor-giant' ? 2.1 : 2.6);
+      v.spr
+        .setVisible(true)
+        .setPosition(p.x, p.y)
+        .setScale(sc * (2 - squash), sc * squash)
+        .setAngle(sway)
+        .setDepth(10 + p.y / 100);
+      v.tag
+        .setVisible(!v.g.done)
+        .setPosition(p.x, p.y - v.spr.displayHeight * 0.92)
+        .setScale(Math.max(0.6, p.s))
+        .setDepth(45 + p.y / 1000);
+    }
+  }
+
   private drawFinale(dt: number): void {
     const fd = this.plan.finale.d;
     const wy = this.wyFor(fd);
@@ -1066,8 +1209,15 @@ export class RunnerScene extends Phaser.Scene {
       this.bossLabel.setVisible(false);
       return;
     }
-    // Far away the boss waits on the horizon as the goal marker.
-    const p = projectPoint(210, Math.max(MAP_TOP + 1, wy));
+    // Beyond the horizon the boss isn't drawn (the HUD shows its HP); it rises out of the haze
+    // small and grows as the army closes in.
+    if (wy < MAP_TOP + 1) {
+      this.boss.setVisible(false);
+      this.bossLabel.setVisible(false);
+      return;
+    }
+    const rise = Math.min(1, (wy - MAP_TOP) / 45);
+    const p = projectPoint(210, wy);
     const fighting = this.phase === 'finale' && !this.finaleWon;
     let key = this.bossKeys.idle;
     if (fighting) {
@@ -1079,7 +1229,7 @@ export class RunnerScene extends Phaser.Scene {
     // Each frame's displayH in the manifest already keeps the body the same size across poses.
     const idleBase = hasCustomAsset(this.bossKeys.idle) ? getAssetBaseScale(this, this.bossKeys.idle) : 1;
     const breathe = 1 + Math.sin(this.time.now / 420) * 0.02;
-    let alpha = 1;
+    let alpha = rise;
     let tilt = 0;
     if (this.finaleWon || (this.phase === 'done' && this.result?.win)) {
       if (!this.paused) this.bossDownT += dt;
@@ -1093,7 +1243,7 @@ export class RunnerScene extends Phaser.Scene {
     this.boss.setPosition(p.x, p.y).setScale(sc * (1 + 0.07 * land), sc * (1 - 0.08 * land)).setDepth(9 + p.y / 100);
     this.boss.setTint(fighting && this.bossSlamT < 0.12 ? 0xffd0a0 : 0xffffff);
 
-    if (!this.gimmick || alpha <= 0) {
+    if (!this.gimmick || alpha <= 0 || rise < 1) {
       this.bossLabel.setVisible(false);
       return;
     }
@@ -1208,6 +1358,10 @@ export class RunnerScene extends Phaser.Scene {
     if (this.gimmick) g.fillRoundedRect(x, y, Math.max(8, w * prog), 8, 4);
     g.fillStyle(0xffffff, 1);
     g.fillCircle(x + w, y + 4, 5);
+    const bossInView = this.wyFor(this.plan.finale.d) >= MAP_TOP + 1;
+    const showChip = !!this.gimmick && !bossInView && this.phase === 'run';
+    this.bossChip.setVisible(showChip);
+    if (showChip) this.bossChip.setText(`${RUNNER_BOSS.name} · ${this.finaleGuards}`);
     if (this.phase === 'aim') {
       const left = Math.max(0, AIM_AUTO_FIRE_SEC - this.phaseT);
       this.hintText.setText(`Drag or A/D to aim · release / Space to fire (${Math.ceil(left)})`);
@@ -1251,6 +1405,24 @@ export class RunnerScene extends Phaser.Scene {
     }));
     const v: EnemyView = { ev, loss: 0, units };
     this.setEnemyShares(v, enemyLoss(ev, this.plan.unitPower, this.mods));
+    return v;
+  }
+
+  private giantTagText(): string {
+    const pct = Math.round(GIANT_LOSS_SHARE * this.mods.lossMult * 100);
+    return `👹 −${pct}%`;
+  }
+
+  private makeGiantView(g: Giant): GiantView {
+    const key = hasCustomAsset('actor-giant') && this.textures.exists('actor-giant') ? 'actor-giant' : this.redKeyForHp(4);
+    const spr = this.add.image(-200, -200, key).setOrigin(0.5, 0.92).setVisible(false);
+    if (key !== 'actor-giant') spr.setTint(0xb07050);
+    const tag = this.add
+      .text(-200, -200, '', { fontFamily: FONT, fontSize: '20px', color: '#ffd0d0', stroke: '#5a0f0f', strokeThickness: 6 })
+      .setOrigin(0.5, 1)
+      .setVisible(false);
+    const v: GiantView = { g, spr, tag, stompT: 0 };
+    tag.setText(this.giantTagText());
     return v;
   }
 
