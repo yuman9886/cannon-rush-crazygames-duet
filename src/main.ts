@@ -122,6 +122,7 @@ import {
 } from './game/shop';
 import type { CannonSkinId, SoldierThemeId, ProfileFrameId } from './game/shop';
 import { BattleScene } from './game/BattleScene';
+import { CoachTour } from './game/coachTour';
 import { RunnerScene } from './game/runner/RunnerScene';
 import type { RunnerResult } from './game/runner/RunnerScene';
 import { GIMMICKS, isRunnerTicketStage, latestPassedTicketStage } from './game/runner/runnerData';
@@ -195,10 +196,56 @@ import {
 let pendingUpdateVer: string | null = null;
 let updateReloading = false;
 
+// ───────── First-clear Forge tutorial (dim screen, spotlight one button per step, skippable) ─────────
+let forgeCoachPending = false;
+let forgeCoach: CoachTour | null = null;
+function startForgeCoach(): void {
+  if (forgeCoach?.isActive() || S.forgeTutDone) return;
+  const resModal = $id('resultModal');
+  if (!resModal || resModal.classList.contains('hidden')) return;
+  // Shown once: mark it now so a reload or a skip never brings it back.
+  S.forgeTutDone = true;
+  save();
+  forgeCoach = new CoachTour({
+    onTap: () => sfx.uiClick(),
+    onEnd: () => {
+      forgeCoach = null;
+    },
+    steps: [
+      {
+        target: () => document.querySelector<HTMLElement>('#resultModal button[data-act="modalUpgrade"]'),
+        title: 'Victory! Now get stronger',
+        text: 'Every battle pays gold. Spend it in the Forge to power up your army. Tap Forge.',
+      },
+      {
+        target: () => {
+          if (upgSubTab !== 'stat') actions.upgTabStat();
+          return $id('buy_march');
+        },
+        title: 'Buy an upgrade',
+        text: 'Tap the gold button to level up March Speed, so your troops reach the gate faster. The other tabs hold cannons, heroes and skills.',
+        nextLabel: 'Next ▶',
+      },
+      {
+        target: () => $id('btnTabPortal'),
+        title: 'Back to the castle',
+        text: 'Upgrades save automatically. Tap Home to head back.',
+      },
+      {
+        target: () => $id('btnHomePlay'),
+        title: 'On to Stage 2!',
+        text: 'Tap Play to start the next stage. Good luck, commander!',
+      },
+    ],
+  });
+  forgeCoach.start();
+}
+
 function canAutoReloadSafely(): boolean {
   const shell = $id('mainShell');
   if (!shell || shell.classList.contains('hidden')) return false;
   if (S.gemPending) return false;
+  if (forgeCoach?.isActive()) return false;
   const blockers = ['resultModal', 'pauseModal', 'draftModal', 'cardModal'];
   for (let i = 0; i < blockers.length; i++) {
     const el = $id(blockers[i]);
@@ -1645,6 +1692,8 @@ function handleFinish(res: BattleResult): void {
     }
     // happytime is kept for rare milestones only (CrazyGames: use it sparingly, not on every clear).
     if (!S.hard && S.stage % 10 === 0 && prevUnlocked <= S.stage) cgHappytime();
+    // First clear of stage 1: walk the player through the Forge and on to stage 2.
+    if (!S.hard && S.stage === 1 && prevUnlocked <= 1 && !S.forgeTutDone) forgeCoachPending = true;
   }
   recordBattleDailyProgress(S, res.win, res.kills, res.bossKills ?? 0);
 
@@ -1760,6 +1809,10 @@ function handleFinish(res: BattleResult): void {
   syncRunnerButtons();
   $id('resultModal')?.classList.remove('hidden');
   syncGemUI();
+  if (forgeCoachPending) {
+    forgeCoachPending = false;
+    window.setTimeout(startForgeCoach, 700);
+  }
   if (runnerTicketJustEarned) {
     runnerTicketJustEarned = false;
     showToast('🎯 Bonus Run unlocked! One cannon shot, one soldier, one road.');

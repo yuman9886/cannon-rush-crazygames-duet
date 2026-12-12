@@ -492,6 +492,7 @@ export interface SaveData {
   mode: PlayMode;
   muted: boolean;
   tutDone: boolean;
+  forgeTutDone: boolean; // first-clear Forge tutorial shown (or skipped)
   stars: Record<string, number>;
   upg: Record<UpgradeKey, number>;
   skills: SkillKey[];
@@ -964,6 +965,7 @@ export function defaultSave(): SaveData {
     mode: 'std',
     muted: false,
     tutDone: false,
+    forgeTutDone: false,
     stars: {},
     upg: { march: 1, multi: 1, rope: 1, gold: 1 },
     skills: [],
@@ -1254,6 +1256,7 @@ export function loadSave(): SaveData {
       s.hard = s.mode === 'hard';
       s.muted = !!raw.muted;
       s.tutDone = !!raw.tutDone;
+      s.forgeTutDone = !!raw.forgeTutDone;
       if (raw.upg && typeof raw.upg === 'object') {
         (['march', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
           const lv = Number(raw.upg[k]);
