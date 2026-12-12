@@ -35,6 +35,9 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-bastion-rear', path: 'assets/units/boss-bastion-rear.webp', displayH: 160 },
   // Bonus Run road surface tile (seamless, top-down), one per road type when available.
   { key: 'runner-road-standard', path: 'assets/maps/runner-road-standard.webp', displayH: 512 },
+  { key: 'runner-road-ambush', path: 'assets/maps/runner-road-ambush.webp', displayH: 512 },
+  { key: 'runner-road-fortress', path: 'assets/maps/runner-road-fortress.webp', displayH: 512 },
+  // Ground beside the road: add { key: 'runner-side-<type>', ... } here when that art exists.
   // Bonus Run roadside decoration, one set per road type.
   { key: 'deco-standard-wall', path: 'assets/props/runner/standard-wall.webp', displayH: 58 },
   { key: 'deco-standard-post', path: 'assets/props/runner/standard-post.webp', displayH: 78 },

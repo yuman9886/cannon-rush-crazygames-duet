@@ -28,3 +28,16 @@ Avoid: a scene, a road, a floor, a horizon, characters, text, letters, numbers, 
 ## 들어올 자리 (구현 메모)
 - 바닥 타일: 1024 정사각 그대로 받으면 256으로 줄여 도로 텍스처로 원근 투영해서 흘러가게.
 - 장식: 배경을 지워 개별 webp로 자르고, 길 양옆에 거리마다 반복 배치.
+
+## 3. 길 옆 땅 타일 (테마마다 1장)
+Use the attached sheets only for art style and colors. Create one square game texture tile of the ground beside a road, seen straight from above (top-down orthographic, no perspective, no horizon). The tile must repeat seamlessly on all four edges. Even, flat lighting with no cast shadows or light spots, so repeats are invisible. Keep it calmer and lower in contrast than a stone road, with small details only and no big objects, so a road and characters on top stay easy to read. Fill the whole square edge to edge, with no border or frame.
+Style: hand-painted 2.5D cartoon fantasy mobile game, clean dark outlines on the small details, bright saturated but soft colors, crisp details.
+Ground: [GROUND]
+Avoid: perspective, vanishing point, paths, roads, walls, trees, buildings, characters, puddles, text, letters, UI, watermark, painterly blur, photorealism. Aspect ratio 1:1.
+
+[GROUND] 자리에 하나씩:
+- standard: a sunny meadow of short bright green grass with small clover patches, tiny yellow and white flowers, a few pebbles and small patches of warm sandy dirt.
+- ambush: a dim forest floor of dark green moss and grass clumps, scattered brown and orange fallen leaves, thin roots, small dirt patches and a few tiny mushrooms.
+- fortress: a trampled grey-green field of patchy dry grass over gravel and packed grey earth, scattered small stone chips and a little rubble.
+
+들어올 자리: 512로 줄여 `public/assets/maps/runner-side-<테마>.webp`, assets.ts에 키 `runner-side-<테마>` 추가.

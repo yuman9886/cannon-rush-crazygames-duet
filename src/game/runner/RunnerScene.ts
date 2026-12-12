@@ -166,6 +166,7 @@ export class RunnerScene extends Phaser.Scene {
   private roadTopGfx!: Phaser.GameObjects.Graphics;
   /** Perspective-painted road surface from a seamless top-down tile (null when no tile art). */
   private roadTile: HTMLImageElement | null = null;
+  private sideTile: HTMLImageElement | null = null;
   private roadCanvas: Phaser.Textures.CanvasTexture | null = null;
   private fxGfx!: Phaser.GameObjects.Graphics;
   private hudGfx!: Phaser.GameObjects.Graphics;
@@ -298,8 +299,9 @@ export class RunnerScene extends Phaser.Scene {
     this.roadTopGfx = this.add.graphics().setDepth(0.6);
     const roadId = this.plan.road.id as keyof typeof THEMES;
     this.roadTile = getCustomImage(this, `runner-road-${roadId}`);
+    this.sideTile = getCustomImage(this, `runner-side-${roadId}`);
     this.roadCanvas = null;
-    if (this.roadTile) {
+    if (this.roadTile || this.sideTile) {
       if (this.textures.exists('rg-road-canvas')) this.textures.remove('rg-road-canvas');
       this.roadCanvas = this.textures.createCanvas('rg-road-canvas', W, H);
       if (this.roadCanvas) this.add.image(0, 0, 'rg-road-canvas').setOrigin(0, 0).setDepth(0.5);
@@ -817,10 +819,10 @@ export class RunnerScene extends Phaser.Scene {
       ]);
     g.fillStyle(th.road, 1);
     fillPoly(g, [{ x: p1.x, y: p1.y }, { x: p2.x, y: p2.y }, { x: q3.x, y: q3.y }, { x: q4.x, y: q4.y }]);
-    if (this.roadCanvas && this.roadTile) this.paintRoadTexture(this.roadCanvas, this.roadTile, p1.y, q4.y);
+    if (this.roadCanvas) this.paintGround(this.roadCanvas, p1.y);
     // Road tiles scrolling.
     const tile = 60;
-    if (!this.roadCanvas) {
+    if (!this.roadTile) {
       const t0 = Math.floor((this.dist - 300) / tile) * tile;
       for (let d = t0; d < this.dist + 900; d += tile) {
         if (Math.round(d / tile) % 2 !== 0) continue;
@@ -878,39 +880,57 @@ export class RunnerScene extends Phaser.Scene {
   }
 
   /**
-   * Paint the road surface into a canvas, one thin screen strip at a time: each strip samples the
-   * tile row at its world distance, so the paving recedes and scrolls with the army.
+   * Paint the ground into a canvas, one thin screen strip at a time: each strip samples the tile
+   * row at its world distance, so the paving recedes and scrolls with the army. The road gets one
+   * tile across its width; the ground beside it repeats a side tile when there is one.
    */
-  private paintRoadTexture(tex: Phaser.Textures.CanvasTexture, tile: HTMLImageElement, yTop: number, yBot: number): void {
+  private paintGround(tex: Phaser.Textures.CanvasTexture, yTop: number): void {
     const ctx = tex.getContext();
     ctx.clearRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = true;
-    const tw = tile.width;
-    const th = tile.height;
-    const k = tw / (ROAD_R - ROAD_L); // tile pixels per world unit: one tile across the road
     const span = H - MAP_TOP;
     const invWy = (y: number): number => {
       const u = (y - PROJ_TOP_Y) / (PROJ_BOT_Y - PROJ_TOP_Y);
       const v = (u * PROJ_Z_FAR) / (PROJ_Z_NEAR + u * (PROJ_Z_FAR - PROJ_Z_NEAR));
       return MAP_TOP + v * span;
     };
-    // Texture row for a screen y: increases down the screen and with distance run (scrolls toward us).
-    const rowAt = (y: number): number => (invWy(y) - ARMY_WY - this.dist * K) * k;
+    const roadW = ROAD_R - ROAD_L;
+    const layers: { tile: HTMLImageElement; x0: number; x1: number; ww: number; ox: number }[] = [];
+    if (this.sideTile) {
+      // World width of one side tile; the ground runs past the screen edges at the far end.
+      layers.push({ tile: this.sideTile, x0: -220, x1: ROAD_L, ww: 150, ox: ROAD_L });
+      layers.push({ tile: this.sideTile, x0: ROAD_R, x1: W + 220, ww: 150, ox: ROAD_R });
+    }
+    if (this.roadTile) layers.push({ tile: this.roadTile, x0: ROAD_L, x1: ROAD_R, ww: roadW, ox: ROAD_L });
     const step = 3;
-    for (let y = Math.max(0, Math.floor(yTop)); y < Math.min(H, yBot); y += step) {
-      const wyMid = invWy(y + step * 0.5);
-      const pl = projectPoint(ROAD_L, wyMid);
-      const pr = projectPoint(ROAD_R, wyMid);
-      const rTop = rowAt(y);
-      const srcH = Math.max(0.5, rowAt(y + step) - rTop);
-      const src = ((rTop % th) + th) % th;
-      const w = pr.x - pl.x;
-      if (src + srcH <= th) ctx.drawImage(tile, 0, src, tw, srcH, pl.x, y, w, step);
-      else {
-        const h1 = th - src;
+    for (const L of layers) {
+      const tw = L.tile.width;
+      const th = L.tile.height;
+      const k = tw / L.ww; // tile pixels per world unit
+      // Texture row for a screen y: increases down the screen and with distance run.
+      const rowAt = (y: number): number => (invWy(y) - ARMY_WY - this.dist * K) * k;
+      for (let y = Math.max(0, Math.floor(yTop)); y < H; y += step) {
+        const wyMid = invWy(y + step * 0.5);
+        const rTop = rowAt(y);
+        const srcH = Math.max(0.5, rowAt(y + step) - rTop);
+        const src = ((rTop % th) + th) % th;
+        const h1 = Math.min(srcH, th - src);
         const f = h1 / srcH;
-        ctx.drawImage(tile, 0, src, tw, h1, pl.x, y, w, step * f);
-        ctx.drawImage(tile, 0, 0, tw, Math.max(0.5, srcH - h1), pl.x, y + step * f, w, step * (1 - f));
+        // Walk the strip across in whole-tile columns, starting from the layer's anchor x.
+        const c0 = Math.floor((L.x0 - L.ox) / L.ww);
+        const c1 = Math.ceil((L.x1 - L.ox) / L.ww);
+        for (let c = c0; c < c1; c++) {
+          const wa = Math.max(L.x0, L.ox + c * L.ww);
+          const wb = Math.min(L.x1, L.ox + (c + 1) * L.ww);
+          if (wb <= wa) continue;
+          const sx = ((wa - (L.ox + c * L.ww)) / L.ww) * tw;
+          const sw = ((wb - wa) / L.ww) * tw;
+          const xa = projectPoint(wa, wyMid).x;
+          const xb = projectPoint(wb, wyMid).x;
+          if (xb < -2 || xa > W + 2) continue;
+          ctx.drawImage(L.tile, sx, src, sw, h1, xa, y, xb - xa, step * f);
+          if (f < 1) ctx.drawImage(L.tile, sx, 0, sw, Math.max(0.5, srcH - h1), xa, y + step * f, xb - xa, step * (1 - f));
+        }
       }
     }
     tex.refresh();
