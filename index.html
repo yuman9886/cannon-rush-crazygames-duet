@@ -220,41 +220,41 @@
 
           <!-- Upgrade Sub-Tabs: Stat / Cannon / Hero / Skill -->
           <div class="grid4">
-            <button type="button" id="btnUpgTabStat" data-act="upgTabStat" class="b-gold" style="padding:7px 2px;font-size:11px">⚒️ Stats</button>
-            <button type="button" id="btnUpgTabCannon" data-act="upgTabCannon" class="b-off" style="padding:7px 2px;font-size:11px">🎯 Cannons</button>
-            <button type="button" id="btnUpgTabHero" data-act="upgTabHero" class="b-off" style="padding:7px 2px;font-size:11px">🦸 Heroes</button>
-            <button type="button" id="btnUpgTabSkill" data-act="upgTabSkill" class="b-off" style="padding:7px 2px;font-size:11px">✨ Skills</button>
+            <button type="button" id="btnUpgTabStat" data-act="upgTabStat" class="b-gold" style="padding:7px 2px;font-size:11px"><img class="ui-ic" src="./assets/ui/icon-forge.webp" alt="" /> Stats</button>
+            <button type="button" id="btnUpgTabCannon" data-act="upgTabCannon" class="b-off" style="padding:7px 2px;font-size:11px"><img class="ui-ic" src="./assets/props/cannon-royal.webp" alt="" /> Cannons</button>
+            <button type="button" id="btnUpgTabHero" data-act="upgTabHero" class="b-off" style="padding:7px 2px;font-size:11px"><img class="ui-ic" src="./assets/ui/icon-mode-hero.webp" alt="" /> Heroes</button>
+            <button type="button" id="btnUpgTabSkill" data-act="upgTabSkill" class="b-off" style="padding:7px 2px;font-size:11px"><img class="ui-ic" src="./assets/ui/icon-sk-meteor.webp" alt="" /> Skills</button>
           </div>
 
           <!-- Tab 1: Existing Stat Upgrades -->
           <div id="upgPaneStat" style="display:flex;flex-direction:column;gap:7px">
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">🏃 March Speed <span id="lv_march" style="color:#93c5fd">Lv.1</span></div><div id="desc_march" style="font-size:10px;color:#d6b28d">Troop speed +3.0% (diminishing · max Lv.15)</div></div>
+              <img class="upg-ic" src="./assets/ui/stat-spd.webp" alt="" /><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:800">March Speed <span id="lv_march" style="color:#93c5fd">Lv.1</span></div><div id="desc_march" style="font-size:10px;color:#d6b28d">Troop speed +3.0% (diminishing · max Lv.15)</div></div>
               <button type="button" id="buy_march" data-act="upgMarch" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 90</button>
             </div>
             <div id="row_chargeCrit" class="well row is-awakened-upg hidden" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">⚔️ Charge Crit <span id="lv_chargeCrit" style="color:#fde047">Lv.0/10</span></div><div id="desc_chargeCrit" style="font-size:10px;color:#fde68a">First-hit crit 0% (×1.8) · hero move/attack speed +0.0%</div></div>
+              <img class="upg-ic" src="./assets/ui/fx-crit.webp" alt="" /><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:800">Charge Crit <span id="lv_chargeCrit" style="color:#fde047">Lv.0/10</span></div><div id="desc_chargeCrit" style="font-size:10px;color:#fde68a">First-hit crit 0% (×1.8) · hero move/attack speed +0.0%</div></div>
               <button type="button" id="buy_chargeCrit" data-act="upgChargeCrit" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 4,500</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800"><span id="title_multi">👥 Multi-shot</span> <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div id="desc_multi" style="font-size:10px;color:#d6b28d">Multi-shot chance +8% (now 0% · max Lv.20)</div></div>
+              <img class="upg-ic" src="./assets/ui/stat-troops.webp" alt="" /><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:800"><span id="title_multi">Multi-shot</span> <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div id="desc_multi" style="font-size:10px;color:#d6b28d">Multi-shot chance +8% (now 0% · max Lv.20)</div></div>
               <button type="button" id="buy_multi" data-act="upgMulti" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 95</button>
             </div>
             <div id="row_eliteGuard" class="well row is-awakened-upg hidden" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">👑 Elite Guard Call <span id="lv_eliteGuard" style="color:#fde047">Lv.0/10</span></div><div id="desc_eliteGuard" style="font-size:10px;color:#fde68a">0% chance per shot to deploy a 2× HP, +15% speed elite</div></div>
+              <img class="upg-ic" src="./assets/ui/fx-elite.webp" alt="" /><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:800">Elite Guard Call <span id="lv_eliteGuard" style="color:#fde047">Lv.0/10</span></div><div id="desc_eliteGuard" style="font-size:10px;color:#fde68a">0% chance per shot to deploy a 2× HP, +15% speed elite</div></div>
               <button type="button" id="buy_eliteGuard" data-act="upgEliteGuard" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 8,500</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">🪓 Prop Damage <span id="lv_rope" style="color:#93c5fd">Lv.1</span></div><div id="desc_rope" style="font-size:10px;color:#d6b28d">Damage to ropes, turrets, shrines & bombs +25%</div></div>
+              <img class="upg-ic" src="./assets/ui/stat-prop.webp" alt="" /><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:800">Prop Damage <span id="lv_rope" style="color:#93c5fd">Lv.1</span></div><div id="desc_rope" style="font-size:10px;color:#d6b28d">Damage to ropes, turrets, shrines & bombs +25%</div></div>
               <button type="button" id="buy_rope" data-act="upgRope" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 95</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">👑 Loot Bonus <span id="lv_gold" style="color:#93c5fd">Lv.1</span></div><div id="desc_gold" style="font-size:10px;color:#d6b28d">Gold from kills +13%</div></div>
+              <img class="upg-ic" src="./assets/ui/stat-gold.webp" alt="" /><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:800">Loot Bonus <span id="lv_gold" style="color:#93c5fd">Lv.1</span></div><div id="desc_gold" style="font-size:10px;color:#d6b28d">Gold from kills +13%</div></div>
               <button type="button" id="buy_gold" data-act="upgGold" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 90</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div>
-                <div style="font-size:12.5px;font-weight:800">🛡️ Troop Armor <span id="lv_soldierHp" style="color:#93c5fd">Lv.1/10</span></div>
+              <img class="upg-ic" src="./assets/ui/stat-hp.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Troop Armor <span id="lv_soldierHp" style="color:#93c5fd">Lv.1/10</span></div>
                 <div id="desc_soldierHp" style="font-size:10px;color:#d6b28d">Base troop HP +1 (now HP 1 · heavy troops HP 2)</div>
               </div>
               <button type="button" id="buy_soldierHp" data-act="upgSoldierHp" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 22,000</button>
@@ -278,22 +278,22 @@
                   </div>
                 </div>
                 <div class="well row mastery-row" style="padding:7px 8px">
-                  <div style="flex:1;min-width:0">
-                    <div style="font-size:12px;font-weight:800">⚔️ Legion Firepower <span id="lv_m_atk" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
+                  <img class="upg-ic" src="./assets/ui/stat-dmg.webp" alt="" /><div style="flex:1;min-width:0">
+                    <div style="font-size:12px;font-weight:800">Legion Firepower <span id="lv_m_atk" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
                     <div id="desc_m_atk" style="font-size:10px;color:#e9d5ff">All damage +0.0% (next +2.0%)</div>
                   </div>
                   <button type="button" id="buy_m_atk" data-act="upgMastery_atk" class="b-gold" style="padding:7px 8px;font-size:11px;min-width:86px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 30K</button>
                 </div>
                 <div class="well row mastery-row" style="padding:7px 8px">
-                  <div style="flex:1;min-width:0">
-                    <div style="font-size:12px;font-weight:800">🛡️ Royal Armor <span id="lv_m_hp" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
+                  <img class="upg-ic" src="./assets/ui/stat-hp.webp" alt="" /><div style="flex:1;min-width:0">
+                    <div style="font-size:12px;font-weight:800">Royal Armor <span id="lv_m_hp" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
                     <div id="desc_m_hp" style="font-size:10px;color:#e9d5ff">Troop & hero toughness +0.0% (next +2.2%)</div>
                   </div>
                   <button type="button" id="buy_m_hp" data-act="upgMastery_hp" class="b-gold" style="padding:7px 8px;font-size:11px;min-width:86px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 30K</button>
                 </div>
                 <div class="well row mastery-row" style="padding:7px 8px">
-                  <div style="flex:1;min-width:0">
-                    <div style="font-size:12px;font-weight:800">💰 Imperial Tax <span id="lv_m_gold" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
+                  <img class="upg-ic" src="./assets/ui/stat-gold.webp" alt="" /><div style="flex:1;min-width:0">
+                    <div style="font-size:12px;font-weight:800">Imperial Tax <span id="lv_m_gold" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
                     <div id="desc_m_gold" style="font-size:10px;color:#e9d5ff">All Gold earned +0.0% (next +2.5%)</div>
                   </div>
                   <button type="button" id="buy_m_gold" data-act="upgMastery_gold" class="b-gold" style="padding:7px 8px;font-size:11px;min-width:86px"><img class="ui-ic" src="./assets/ui/icon-coin.webp" alt="" /> 30K</button>
@@ -306,11 +306,11 @@
           <div id="upgPaneCannon" class="hidden" style="display:flex;flex-direction:column;gap:7px">
             <div class="well row" style="padding:7px 9px">
               <span style="font-size:11px;color:#fde68a;font-weight:800">Choose & upgrade cannons (max Lv.10)</span>
-              <span id="equippedCannonLbl" class="slot-pill">🛡️ Royal Cannon</span>
+              <span id="equippedCannonLbl" class="slot-pill">Royal Cannon</span>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">🛡️ Royal Cannon <span id="lvCannon_royal" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_royal" style="font-size:10px;color:#fde047">Equipped</span></div>
+              <img class="upg-ic upg-art" src="./assets/props/cannon-royal.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Royal Cannon <span id="lvCannon_royal" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_royal" style="font-size:10px;color:#fde047">Equipped</span></div>
                 <div id="descCannon_royal" style="font-size:10px;color:#d6b28d;margin-top:1px">Balanced standard triple-barrel cannon (rate 100% · props 100%)</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
@@ -319,8 +319,8 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">❄️ Frost Cannon <span id="lvCannon_frost" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_frost" style="font-size:10px;color:#93c5fd">Locked</span></div>
+              <img class="upg-ic upg-art" src="./assets/props/cannon-frost.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Frost Cannon <span id="lvCannon_frost" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_frost" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descCannon_frost" style="font-size:10px;color:#d6b28d;margin-top:1px">Fires frost troops · AoE freeze-slow on death</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
@@ -329,8 +329,8 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">🔥 Siege Cannon <span id="lvCannon_siege" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_siege" style="font-size:10px;color:#93c5fd">Locked</span></div>
+              <img class="upg-ic upg-art" src="./assets/props/cannon-siege.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Siege Cannon <span id="lvCannon_siege" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_siege" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descCannon_siege" style="font-size:10px;color:#d6b28d;margin-top:1px">2× HP heavy troops · smash props/castle · fiery blast on kill</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
@@ -344,11 +344,11 @@
           <div id="upgPaneHero" class="hidden" style="display:flex;flex-direction:column;gap:7px">
             <div class="well row" style="padding:7px 9px">
               <span style="font-size:11px;color:#fde68a;font-weight:800">Choose & upgrade heroes (max Lv.10)</span>
-              <span id="equippedHeroLbl" class="slot-pill">🛡️ Royal Paladin</span>
+              <span id="equippedHeroLbl" class="slot-pill">Royal Paladin</span>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">🛡️ Royal Paladin <span id="lvHero_paladin" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_paladin" style="font-size:10px;color:#fde047">Equipped</span></div>
+              <img class="upg-ic upg-art" src="./assets/units/paladin.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Royal Paladin <span id="lvHero_paladin" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_paladin" style="font-size:10px;color:#fde047">Equipped</span></div>
                 <div id="descHero_paladin" style="font-size:10px;color:#d6b28d;margin-top:1px">Frontline melee tank · 180° greatsword sweep</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
@@ -357,8 +357,8 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">⚡ Storm Archmage <span id="lvHero_archmage" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_archmage" style="font-size:10px;color:#93c5fd">Locked</span></div>
+              <img class="upg-ic upg-art" src="./assets/units/hero-archmage.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Storm Archmage <span id="lvHero_archmage" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_archmage" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descHero_archmage" style="font-size:10px;color:#d6b28d;margin-top:1px">Mid-range chain-lightning nuker · bonus dmg vs boss/elite</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
@@ -367,8 +367,8 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">🔱 Gale Lancer <span id="lvHero_lancer" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_lancer" style="font-size:10px;color:#93c5fd">Locked</span></div>
+              <img class="upg-ic upg-art" src="./assets/units/hero-lancer.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Gale Lancer <span id="lvHero_lancer" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_lancer" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descHero_lancer" style="font-size:10px;color:#d6b28d;margin-top:1px">Fast piercing charge (boss/elite ×1.75) · %HP elite shockwave · ranged spear</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
@@ -377,8 +377,8 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">🚩 Royal Bannerman <span id="lvHero_bannerman" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_bannerman" style="font-size:10px;color:#93c5fd">Locked</span></div>
+              <img class="upg-ic upg-art" src="./assets/units/hero-bannerman.webp" alt="" /><div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">Royal Bannerman <span id="lvHero_bannerman" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_bannerman" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descHero_bannerman" style="font-size:10px;color:#d6b28d;margin-top:1px">Lasts 8.0s (drains) · periodic x2 clone aura · war-cry knockback & slow</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
@@ -398,7 +398,7 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <img class="upg-sk-ic" src="./assets/ui/icon-sk-poison.webp" alt="" />
+              <img id="icSkill_poison" class="upg-sk-ic" src="./assets/ui/icon-sk-poison.webp" alt="" />
               <div style="flex:1;min-width:0">
                 <div style="font-size:12.5px;font-weight:800">Venom Cloud <span id="lvSkill_poison" class="hidden" style="color:#93c5fd">Lv.1</span> <span id="stSkill_poison" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descSkill_poison" style="font-size:10px;color:#d6b28d;margin-top:1px">Drops a venom bomb · 4s area damage over time · 16s CD</div>
@@ -410,7 +410,7 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <img class="upg-sk-ic" src="./assets/ui/icon-sk-freeze.webp" alt="" />
+              <img id="icSkill_freeze" class="upg-sk-ic" src="./assets/ui/icon-sk-freeze.webp" alt="" />
               <div style="flex:1;min-width:0">
                 <div style="font-size:12.5px;font-weight:800">Frost Nova <span id="lvSkill_freeze" class="hidden" style="color:#93c5fd">Lv.1</span> <span id="stSkill_freeze" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descSkill_freeze" style="font-size:10px;color:#d6b28d;margin-top:1px">Freezes all enemies 3.5s (-80% speed) + 1 dmg · 14s CD</div>
@@ -422,7 +422,7 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <img class="upg-sk-ic" src="./assets/ui/icon-sk-snipe.webp" alt="" />
+              <img id="icSkill_snipe" class="upg-sk-ic" src="./assets/ui/icon-sk-snipe.webp" alt="" />
               <div style="flex:1;min-width:0">
                 <div style="font-size:12.5px;font-weight:800">Precision Snipe <span id="lvSkill_snipe" class="hidden" style="color:#93c5fd">Lv.1</span> <span id="stSkill_snipe" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descSkill_snipe" style="font-size:10px;color:#d6b28d;margin-top:1px">Drag to aim · bonus dmg vs elite/boss max HP · defuses Bomber Raiders</div>
@@ -434,7 +434,7 @@
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <img class="upg-sk-ic" src="./assets/ui/icon-sk-meteor.webp" alt="" />
+              <img id="icSkill_meteor" class="upg-sk-ic" src="./assets/ui/icon-sk-meteor.webp" alt="" />
               <div style="flex:1;min-width:0">
                 <div style="font-size:12.5px;font-weight:800">Meteor Storm <span id="lvSkill_meteor" class="hidden" style="color:#93c5fd">Lv.1</span> <span id="stSkill_meteor" style="font-size:10px;color:#93c5fd">Locked</span></div>
                 <div id="descSkill_meteor" style="font-size:10px;color:#d6b28d;margin-top:1px">4 giant meteors on the densest crowd (2× vs bosses) · 20s CD</div>
@@ -452,7 +452,7 @@
       <div id="bottomDock" class="hidden">
         <button type="button" id="btnTabPortal" data-act="tabPortal" class="b-wood" style="padding:10px;font-size:12.5px">🏠 Home</button>
         <button type="button" id="btnTabHome" data-act="tabHome" class="b-gold" style="padding:10px;font-size:12.5px">⚔️ Stages</button>
-        <button type="button" id="btnTabUpg" data-act="tabUpg" class="b-off" style="padding:10px;font-size:12.5px">⚒️ Forge</button>
+        <button type="button" id="btnTabUpg" data-act="tabUpg" class="b-off" style="padding:10px;font-size:12.5px"><img class="ui-ic" src="./assets/ui/icon-forge.webp" alt="" /> Forge</button>
       </div>
     </div>
 
@@ -610,15 +610,15 @@
     <!-- Royal Shop Modal -->
     <div id="shopModal" class="modal-bg hidden" style="z-index:61">
       <div class="wood modal-box shop-modal-box">
-        <div class="ribbon">🏪 Royal Shop</div>
+        <div class="ribbon">Royal Shop</div>
         <div class="shop-top-bar">
           <span>Royal Rubies</span>
           <span class="shop-ruby-amt"><img class="ui-ic" src="./assets/ui/icon-ruby.webp" alt="" /> <span id="shopRubies">0</span></span>
         </div>
         <div class="daily-tabs shop-tabs">
-          <button type="button" id="btnShopTabCos" data-act="shopTabCos" class="b-gold">🎨 Cosmetics</button>
-          <button type="button" id="btnShopTabSpecial" data-act="shopTabSpecial" class="b-off">🦸 Special</button>
-          <button type="button" id="btnShopTabSupply" data-act="shopTabSupply" class="b-off">📺 Supplies</button>
+          <button type="button" id="btnShopTabCos" data-act="shopTabCos" class="b-gold"><img class="ui-ic" src="./assets/ui/tab-cosmetics.webp" alt="" /> Cosmetics</button>
+          <button type="button" id="btnShopTabSpecial" data-act="shopTabSpecial" class="b-off"><img class="ui-ic" src="./assets/ui/tab-special.webp" alt="" /> Special</button>
+          <button type="button" id="btnShopTabSupply" data-act="shopTabSupply" class="b-off"><img class="ui-ic" src="./assets/ui/tab-supplies.webp" alt="" /> Supplies</button>
         </div>
         <div id="shopBody" class="shop-body"></div>
         <div class="ach-foot-btns">
