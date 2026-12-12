@@ -4211,3 +4211,51 @@ button .ui-ic {
   color: #e7d3b8;
   font-weight: 700;
 }
+
+/* ── Tactic cards: art + stat chips (same chips/badges as the Forge) ── */
+.tcard-ico .tcard-art {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+}
+.tcard .st-row {
+  margin-top: 4px;
+}
+.tcard .tcard-desc {
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+.tcard-syn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tcard-syn-ic {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.hcard-ic {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.banner-art {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+.codex-f-ic,
+.codex-tcard-ic {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+.codex-syn-card .st-row,
+.codex-tcard .st-row {
+  margin: 4px 0 2px;
+}

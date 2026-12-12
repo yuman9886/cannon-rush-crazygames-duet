@@ -17,6 +17,8 @@ export interface TacticalCardDef {
   tag: string;
   desc: string;
   tone: 'atk' | 'util' | 'inst';
+  /** Card art under public/assets/ ('@hero' = the equipped hero's sprite). */
+  art: string;
 }
 
 export const TACTICAL_CARDS: TacticalCardDef[] = [
@@ -27,6 +29,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'ATTACK',
     desc: '18% chance on kill: 26px blast (40% troop HP dmg)',
     tone: 'atk',
+    art: 'ui/fx-blast.webp',
   },
   {
     id: 'rapid_fire',
@@ -35,6 +38,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'ATTACK',
     desc: 'Cannon fire rate +15%',
     tone: 'atk',
+    art: 'ui/stat-rate.webp',
   },
   {
     id: 'extra_volley',
@@ -43,6 +47,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'ATTACK',
     desc: 'Multi-shot chance +35%',
     tone: 'atk',
+    art: 'ui/stat-troops.webp',
   },
   {
     id: 'prop_breaker',
@@ -51,6 +56,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'ATTACK',
     desc: 'Prop dmg +30% · Castle dmg +15%',
     tone: 'atk',
+    art: 'ui/stat-prop.webp',
   },
   {
     id: 'skill_haste',
@@ -59,6 +65,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'TACTIC',
     desc: 'Skill CD -20% · current CDs cut 35% now',
     tone: 'util',
+    art: 'ui/stat-cd.webp',
   },
   {
     id: 'instant_hero',
@@ -67,6 +74,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'INSTANT',
     desc: 'Deploy your equipped hero to an open lane now',
     tone: 'inst',
+    art: '@hero',
   },
   {
     id: 'instant_barrage',
@@ -75,6 +83,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'INSTANT',
     desc: '3 staggered bombs on the densest crowd',
     tone: 'inst',
+    art: 'props/prop-bomb-triple.webp',
   },
   {
     id: 'chill_aura',
@@ -83,6 +92,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'TACTIC',
     desc: 'All enemies permanently -12% speed',
     tone: 'util',
+    art: 'ui/fx-freeze.webp',
   },
   {
     id: 'gold_rush',
@@ -91,6 +101,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'TACTIC',
     desc: 'Gold from kills & castle +25%',
     tone: 'util',
+    art: 'ui/icon-coin.webp',
   },
   {
     id: 'swift_march',
@@ -99,6 +110,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     tag: 'ATTACK',
     desc: 'Troop speed +15% · Hero & ram HP +20%',
     tone: 'atk',
+    art: 'ui/stat-spd.webp',
   },
 ];
 
@@ -128,6 +140,8 @@ export interface SynergyDef {
   icon: string;
   name: string;
   desc: string;
+  /** Synergy art under public/assets/. */
+  art: string;
 }
 
 export const CARD_SYNERGIES: SynergyDef[] = [
@@ -137,6 +151,7 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     icon: '🌋',
     name: 'Chain Firestorm',
     desc: 'Blast 35% · radius 38 · 70% troop HP dmg + 1 chain blast on kill',
+    art: 'ui/evo-meteor.webp',
   },
   {
     id: 'cavalry',
@@ -144,6 +159,7 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     icon: '⚔️',
     name: 'Royal Cavalry Charge',
     desc: '20% +1 troop through the choke + 35% bonus dmg & knockback on first clash',
+    art: 'ui/fx-charge.webp',
   },
   {
     id: 'absolute_zero',
@@ -151,6 +167,7 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     icon: '🧊',
     name: 'Absolute Zero Ward',
     desc: 'Enemy slow -30% + frost wave at the choke every 6s (stage-scaled dmg)',
+    art: 'ui/evo-freeze.webp',
   },
   {
     id: 'orbital_strike',
@@ -158,6 +175,7 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     icon: '💣',
     name: 'Orbital Bombardment',
     desc: 'Prop & castle dmg +20% + homing strike every 8.5s',
+    art: 'ui/evo-snipe.webp',
   },
   {
     id: 'golden_crusade',
@@ -165,6 +183,7 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     icon: '👑',
     name: 'Golden Crusade',
     desc: 'Awakened hero deploys + 2× gold & lifesteal + support every 20s',
+    art: 'ui/icon-achieve.webp',
   },
 ];
 
