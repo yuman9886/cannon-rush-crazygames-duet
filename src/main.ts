@@ -1062,10 +1062,15 @@ function syncUI(): void {
       if (btn) {
         if (isMax) {
           btn.textContent = 'MAX';
+          btn.dataset.html = '';
           btn.className = 'b-off';
         } else {
-          btn.textContent =
+          const html =
             bulk.steps > 1 ? `+${bulk.steps} ${COIN_IC} ${formatGold(bulk.cost)}` : `${COIN_IC} ${formatGold(bulk.cost)}`;
+          if (btn.dataset.html !== html) {
+            btn.dataset.html = html;
+            btn.innerHTML = html;
+          }
           btn.className = S.gold >= bulk.cost ? 'b-gold' : 'b-off';
         }
         btn.style.minWidth = '86px';
