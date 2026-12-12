@@ -1073,6 +1073,7 @@ export class BattleScene extends Phaser.Scene {
         this.skillCDs.freeze *= 0.65;
         this.skillCDs.poison *= 0.65;
         this.skillCDs.meteor *= 0.65;
+        this.skillCDs.snipe *= 0.65;
         this.hudAcc = 1;
         break;
       case 'instant_hero': {
