@@ -257,7 +257,6 @@ function cardIconHtml(icon: string): string {
 }
 const RUBY_IC = uiIconHtml('icon-ruby.webp');
 /** Forge rows whose full description is expanded (tap the stat chips). */
-const upgOpen = new Set<string>();
 function setCard(id: string, html: string): void {
   const el = $id(id);
   if (el && el.innerHTML !== html) el.innerHTML = html;
@@ -950,7 +949,7 @@ function syncUI(): void {
     } else {
       descMsg = `Gold from kills +${(step * 100).toFixed(1)}%`;
     }
-    setCard(`desc_${k}`, renderCard(basicStatView(k, lv), descMsg, k, upgOpen.has(k)));
+    setCard(`desc_${k}`, renderCard(basicStatView(k, lv), descMsg, k));
     if (btn) {
       btn.innerHTML = isMax ? 'MAX' : `${COIN_IC} ${formatGold(cost)}`;
       btn.className = !isMax && S.gold >= cost ? 'b-gold' : 'b-off';
@@ -973,7 +972,6 @@ function syncUI(): void {
         ? `Base troop HP maxed (HP ${hpLvNow} · heavy troops HP ${hpLvNow * 2})`
         : `Base troop HP +1 (now HP ${hpLvNow} · heavy troops HP ${hpLvNow * 2})`,
       'soldierHp',
-      upgOpen.has('soldierHp'),
     ),
   );
   const hpBtn = $id('buy_soldierHp');
@@ -1000,7 +998,6 @@ function syncUI(): void {
         chargeCritView(ccLv),
         `First-hit crit ${Math.round(getChargeCritChance(ccLv) * 100)}% (×1.8) · hero move/attack speed +${(getHeroAwakenBoost(ccLv) * 100).toFixed(1)}%`,
         'chargeCrit',
-        upgOpen.has('chargeCrit'),
       ),
     );
     const ccBtn = $id('buy_chargeCrit');
@@ -1027,7 +1024,6 @@ function syncUI(): void {
         eliteGuardView(egLv),
         `${Math.round(getEliteGuardChance(egLv) * 100)}% chance per shot to deploy a 2× HP, +15% speed elite`,
         'eliteGuard',
-        upgOpen.has('eliteGuard'),
       ),
     );
     const egBtn = $id('buy_eliteGuard');
@@ -1056,7 +1052,7 @@ function syncUI(): void {
       const bonusPct = (getMasteryBonus(k, lv) * 100).toFixed(1);
       const nextPct = (getMasteryNextStep(k, lv) * 100).toFixed(1);
       const label = k === 'atk' ? 'All damage' : k === 'hp' ? 'Troop & hero toughness' : 'All Gold earned';
-      setCard(`desc_m_${k}`, renderCard(masteryView(k, lv), `${label} +${bonusPct}% (next +${nextPct}%)`, `m_${k}`, upgOpen.has(`m_${k}`)));
+      setCard(`desc_m_${k}`, renderCard(masteryView(k, lv), `${label} +${bonusPct}% (next +${nextPct}%)`, `m_${k}`));
       const bulk = masteryBulkCost(lv, masteryBuyMult);
       const btn = $id(`buy_m_${k}`);
       if (btn) {
@@ -1106,7 +1102,7 @@ function syncUI(): void {
     }
     if (descEl) {
       const key = `cn_${cn.id}`;
-      setCard(`descCannon_${cn.id}`, renderCard(cannonView(cn.id, owned ? lv : 1, owned), getCannonDesc(cn.id, owned ? lv : 1), key, upgOpen.has(key)));
+      setCard(`descCannon_${cn.id}`, renderCard(cannonView(cn.id, owned ? lv : 1, owned), getCannonDesc(cn.id, owned ? lv : 1), key));
     }
     if (stEl) {
       if (equipped) {
@@ -1164,7 +1160,7 @@ function syncUI(): void {
     }
     if (descEl) {
       const key = `hr_${hr.id}`;
-      setCard(`descHero_${hr.id}`, renderCard(heroView(hr.id, owned ? lv : 1, owned), getHeroDesc(hr.id, owned ? lv : 1), key, upgOpen.has(key)));
+      setCard(`descHero_${hr.id}`, renderCard(heroView(hr.id, owned ? lv : 1, owned), getHeroDesc(hr.id, owned ? lv : 1), key));
     }
     if (stEl) {
       if (equipped) {
@@ -1238,7 +1234,7 @@ function syncUI(): void {
     }
     if (descEl) {
       const key = `sk_${sk.id}`;
-      setCard(`descSkill_${sk.id}`, renderCard(skillView(sk.id, owned ? lv : 1, owned, evo), `${getSkillDesc(sk.id, owned ? lv : 1)}${owned && (isMax || evo) ? ` · ${evoMeta.name}: ${evoMeta.desc}` : ''}`, key, upgOpen.has(key)));
+      setCard(`descSkill_${sk.id}`, renderCard(skillView(sk.id, owned ? lv : 1, owned, evo), `${getSkillDesc(sk.id, owned ? lv : 1)}${owned && (isMax || evo) ? ` · ${evoMeta.name}: ${evoMeta.desc}` : ''}`, key));
       const icEl = $id(`icSkill_${sk.id}`) as HTMLImageElement | null;
       if (icEl) icEl.src = `${UI_ICON_BASE}assets/ui/${evo ? EVO_ICON_FILE[sk.id] : SKILL_ICON_FILE[sk.id]}`;
     }
@@ -4270,17 +4266,58 @@ let snipeSuppressClickUntil = 0;
   window.addEventListener('pointercancel', (e) => onEnd(e, false));
   window.addEventListener('blur', () => finishSnipe(false));
 }
-// Forge cards: tap the stat chips to show / hide the full description
+// Forge cards: tap the stat chips to open a popup with the full description
+const statInfoModal = document.getElementById('statInfoModal');
+function closeStatInfo() {
+  statInfoModal?.classList.add('hidden');
+}
+function openStatInfo(card: HTMLElement) {
+  if (!statInfoModal) return;
+  const row = card.closest('.row');
+  const art = row?.querySelector('img.upg-ic') as HTMLImageElement | null;
+  const titleEl = row?.querySelector('div[style*="font-weight:800"]');
+  const artEl = document.getElementById('stInfoArt') as HTMLImageElement | null;
+  if (artEl) {
+    artEl.src = art?.src ?? '';
+    artEl.classList.toggle('hidden', !art);
+    artEl.classList.toggle('is-art', !!art?.classList.contains('upg-art'));
+  }
+  const t = document.getElementById('stInfoTitle');
+  if (t) t.textContent = (titleEl?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const list = document.getElementById('stInfoList');
+  if (list) {
+    const items: string[] = [];
+    card.querySelectorAll('.st-chip').forEach((ch) => {
+      const ic = ch.querySelector('img')?.outerHTML ?? '';
+      const val = ch.querySelector('span:not(.st-next)')?.textContent ?? '';
+      const nx = ch.querySelector('.st-next')?.textContent ?? '';
+      const label = (ch as HTMLElement).title || '';
+      items.push(
+        `<div class="stinfo-item">${ic}<span class="stinfo-lbl">${label}</span><span class="stinfo-val">${val}${
+          nx ? ` <span class="st-next">${nx}</span>` : ''
+        }</span></div>`,
+      );
+    });
+    card.querySelectorAll('.fx-badge').forEach((bd) => {
+      const cls = Array.from(bd.classList).find((c) => c.startsWith('fx-') && c !== 'fx-badge') ?? '';
+      items.push(`<div class="stinfo-item stinfo-fx"><span class="fx-badge ${cls}">${bd.innerHTML}</span></div>`);
+    });
+    list.innerHTML = items.join('');
+    list.classList.toggle('hidden', items.length === 0);
+  }
+  const d = document.getElementById('stInfoDesc');
+  if (d) d.textContent = card.querySelector('.st-detail')?.textContent ?? '';
+  statInfoModal.classList.remove('hidden');
+}
 document.addEventListener('click', (e) => {
-  const card = (e.target as HTMLElement | null)?.closest?.('[data-upg-more]') as HTMLElement | null;
-  const key = card?.dataset.upgMore;
-  if (!card || !key) return;
-  const open = !upgOpen.has(key);
-  if (open) upgOpen.add(key);
-  else upgOpen.delete(key);
-  card.classList.toggle('is-open', open);
-  const more = card.querySelector('.st-more');
-  if (more) more.textContent = open ? '▴' : 'ⓘ';
+  const target = e.target as HTMLElement | null;
+  if (!target) return;
+  if (target.id === 'statInfoModal' || target.closest('#btnStatInfoClose')) {
+    closeStatInfo();
+    return;
+  }
+  const card = target.closest?.('[data-upg-more]') as HTMLElement | null;
+  if (card) openStatInfo(card);
 });
 
 document.addEventListener('click', (e) => {
