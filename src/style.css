@@ -4372,31 +4372,46 @@ button .ui-ic {
   position: fixed;
   inset: 0;
   z-index: 1000;
+  pointer-events: none;
+}
+.coach-block,
+.coach-wait {
+  position: fixed;
+  background: rgba(2, 6, 23, 0.72);
+  pointer-events: auto;
   touch-action: none;
 }
-.coach-root.is-waiting {
-  background: rgba(2, 6, 23, 0.72);
+.coach-wait {
+  inset: 0;
+  display: none;
 }
+.coach-root.is-waiting .coach-wait {
+  display: block;
+}
+.coach-root.is-waiting .coach-block,
 .coach-root.is-waiting .coach-hole,
 .coach-root.is-waiting .coach-tip {
   visibility: hidden;
 }
 .coach-hole {
   position: fixed;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 2px solid #fbbf24;
-  box-shadow:
-    0 0 0 9999px rgba(2, 6, 23, 0.72),
-    0 0 18px 4px rgba(251, 191, 36, 0.55);
+  box-shadow: 0 0 18px 4px rgba(251, 191, 36, 0.55);
   pointer-events: none;
   animation: coachPulse 1.1s ease-in-out infinite alternate;
 }
 @keyframes coachPulse {
-  from { border-color: #fbbf24; }
-  to { border-color: #fff7cc; }
+  from {
+    border-color: #fbbf24;
+  }
+  to {
+    border-color: #fff7cc;
+  }
 }
 .coach-tip {
   position: fixed;
+  pointer-events: auto;
   background: rgba(15, 23, 42, 0.96);
   border: 2px solid #fbbf24;
   border-radius: 14px;
