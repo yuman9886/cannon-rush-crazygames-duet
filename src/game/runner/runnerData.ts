@@ -124,9 +124,9 @@ export const ENEMY_UNIT_GAP = 40;
 export const ENEMY_WAVE_SPAN = 270;
 /**
  * Boss HP as a share of the reference army (best gate in every row, half of enemy losses,
- * no gimmick). 0.7 means only near-best gate play wins [tuning knob].
+ * no gimmick). 0.8: raised from 0.7 on 2026-12-12 after playtests felt easy [tuning knob].
  */
-export const BOSS_SHARE = 0.7;
+export const BOSS_SHARE = 0.8;
 /**
  * The boss is measured against a run that takes the best gate every row and half of each
  * enemy wave's losses. Early hits compound through later ×2 gates, so dodging matters too.
@@ -424,7 +424,7 @@ export interface RunnerReward {
 /** Ruby-first reward (doc 4.5): log curve so a strong army still gains from better play. */
 export function runnerReward(win: boolean, armyAtCastle: number, guards: number, stage: number, s: SaveData, mods: GimmickMods): RunnerReward {
   if (!win) return { win: false, mult: 0, rubies: 10, gold: 0 };
-  // The boss needs about 70% of the best army, so a win is worth a lot and surplus adds up to ×2.
+  // The boss needs about 80% of the reference army, so a win is worth a lot and surplus adds up to ×2.
   const ratio = Math.max(1, armyAtCastle / Math.max(1, guards));
   const mult = Math.min(2, 1 + 2 * (ratio - 1));
   const rubies = Math.round((20 + 15 * mult) * mods.rewardMult);

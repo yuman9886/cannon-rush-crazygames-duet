@@ -140,6 +140,8 @@ const DECO_SETS: Record<keyof typeof THEMES, string[]> = {
   fortress: ['wall', 'pillar', 'tower', 'banner', 'wall', 'brazier', 'sandbags', 'cannonballs', 'pillar', 'statue', 'spears', 'wall'],
 };
 const DECO_GAP = 120;
+/** Closest a prop's inner edge gets to the road (world units outside the curb). */
+const DECO_EDGE = 12;
 
 export class RunnerScene extends Phaser.Scene {
   private cb: RunnerCallbacks;
@@ -327,7 +329,7 @@ export class RunnerScene extends Phaser.Scene {
     this.decoKeys = (DECO_SETS[roadId] ?? DECO_SETS.standard).map((n) => `deco-${roadId}-${n}`).filter((k) => hasCustomAsset(k));
     this.decoImgs = [];
     if (this.decoKeys.length) {
-      for (let i = 0; i < 26; i++) this.decoImgs.push(this.add.image(-200, -200, this.decoKeys[0]).setVisible(false));
+      for (let i = 0; i < 44; i++) this.decoImgs.push(this.add.image(-200, -200, this.decoKeys[0]).setVisible(false));
     }
     this.fxGfx = this.add.graphics().setDepth(40);
     this.hudGfx = this.add.graphics().setDepth(60);
@@ -1077,28 +1079,50 @@ export class RunnerScene extends Phaser.Scene {
   }
 
   /** Place pooled prop images along both road edges, picked by distance so they stay put. */
+  /**
+   * Roadside props: each 120-unit slot holds 0 to 2 props per side, scattered along the road and
+   * out into the grass, with a little size variation. The inner edge always stays outside the
+   * road (DECO_EDGE), so nothing overlaps the paving.
+   */
   private drawDecoImages(): void {
     let n = 0;
+    const hash = (a: number, b: number, c: number) => {
+      let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35) ^ Math.imul(c + 17, 0x27d4eb2f);
+      h ^= h >>> 15;
+      h = Math.imul(h, 0x2c1b3c6d);
+      h ^= h >>> 12;
+      return (h >>> 0) / 4294967296;
+    };
     const e0 = Math.floor((this.dist - 300) / DECO_GAP) * DECO_GAP;
-    for (let d = e0; d < this.dist + 1000 && n < this.decoImgs.length; d += DECO_GAP) {
+    for (let d = e0; d < this.dist + 1000; d += DECO_GAP) {
       const idx = Math.round(d / DECO_GAP);
       for (const side of [0, 1]) {
-        const h = ((idx * 73856093) ^ (side * 19349663)) >>> 0;
-        const dd = d + ((h >>> 8) % 40) - 20;
-        const wy = this.wyFor(dd);
-        if (!this.visibleWy(wy) || n >= this.decoImgs.length) continue;
-        const key = this.decoKeys[(h + side * 5) % this.decoKeys.length];
-        const x = side === 0 ? ROAD_L - 10 - ((h >>> 4) % 14) : ROAD_R + 10 + ((h >>> 4) % 14);
-        const p = projectPoint(x, wy);
-        const img = this.decoImgs[n++];
-        if (img.texture.key !== key) img.setTexture(key);
-        img
-          .setVisible(true)
-          .setOrigin(side === 0 ? 0.92 : 0.08, 0.9)
-          .setFlipX(side === 1)
-          .setPosition(p.x, p.y)
-          .setScale(getAssetBaseScale(this, key) * p.s)
-          .setDepth(10 + p.y / 100);
+        // 0, 1 or 2 props in this slot (mostly 1).
+        const r0 = hash(idx, side, 0);
+        const count = r0 < 0.18 ? 0 : r0 < 0.78 ? 1 : 2;
+        for (let k = 0; k < count && n < this.decoImgs.length; k++) {
+          const ra = hash(idx, side, 1 + k * 4);
+          const rb = hash(idx, side, 2 + k * 4);
+          const rc = hash(idx, side, 3 + k * 4);
+          const rd = hash(idx, side, 4 + k * 4);
+          const dd = d + (count === 2 ? (k === 0 ? -30 : 30) : 0) + (ra - 0.5) * 50;
+          const wy = this.wyFor(dd);
+          if (!this.visibleWy(wy)) continue;
+          const key = this.decoKeys[Math.floor(rb * this.decoKeys.length)];
+          // Out into the grass: mostly near the road, sometimes well back.
+          const out = DECO_EDGE + rc * rc * 70;
+          const x = side === 0 ? ROAD_L - out : ROAD_R + out;
+          const p = projectPoint(x, wy);
+          const img = this.decoImgs[n++];
+          if (img.texture.key !== key) img.setTexture(key);
+          img
+            .setVisible(true)
+            .setOrigin(side === 0 ? 1 : 0, 0.9)
+            .setFlipX(side === 1 ? rd < 0.75 : rd < 0.25)
+            .setPosition(p.x, p.y)
+            .setScale(getAssetBaseScale(this, key) * p.s * (0.85 + rd * 0.3))
+            .setDepth(10 + p.y / 100);
+        }
       }
     }
     for (let i = n; i < this.decoImgs.length; i++) this.decoImgs[i].setVisible(false);
