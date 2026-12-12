@@ -4,8 +4,10 @@
  * tip's own buttons) can be pressed. The target gets the real click, so the game's own handlers run.
  */
 export interface CoachStep {
-  /** Element to highlight; the step waits briefly for it to appear. */
-  target: () => HTMLElement | null;
+  /** Element to highlight; the step waits briefly for it to appear. Pressing it moves on. */
+  target?: () => HTMLElement | null;
+  /** Or a screen area to highlight (e.g. a piece drawn on the game canvas). Needs nextLabel to move on. */
+  rect?: () => DOMRect | null;
   title: string;
   text: string;
   /** Optional extra button that moves on without pressing the target. */
@@ -18,6 +20,10 @@ export interface CoachTourOpts {
   onEnd: (finished: boolean) => void;
   /** UI click sound (optional). */
   onTap?: () => void;
+  /** Label of the skip button (default "Skip tutorial"). */
+  skipLabel?: string;
+  /** Small heading above the title (default "Tutorial"); "i/n" is added when there is more than one step. */
+  stepLabel?: string;
 }
 
 const PAD = 6;
@@ -35,6 +41,7 @@ export class CoachTour {
   private nextBtn: HTMLButtonElement;
   private idx = -1;
   private cur: HTMLElement | null = null;
+  private curRect: (() => DOMRect | null) | null = null;
   private raf = 0;
   private waitTimer = 0;
   private ended = false;
@@ -51,10 +58,15 @@ export class CoachTour {
       this.end(false);
       return;
     }
-    // Keep Enter/Space from pressing whatever button sits behind the dim layer.
+    // Keep Enter/Space from pressing whatever button sits behind the dim layer; they press Next instead.
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (!e.repeat && !this.root.classList.contains('is-waiting') && !this.nextBtn.classList.contains('hidden')) {
+        this.opts.onTap?.();
+        this.detachTarget();
+        this.goTo(this.idx + 1);
+      }
     }
   };
 
@@ -77,7 +89,7 @@ export class CoachTour {
         <div class="coach-title"></div>
         <div class="coach-text"></div>
         <div class="coach-btns">
-          <button type="button" class="b-wood coach-skip">Skip tutorial</button>
+          <button type="button" class="b-wood coach-skip"></button>
           <button type="button" class="b-gold coach-next hidden">Next ▶</button>
         </div>
       </div>`;
@@ -90,6 +102,7 @@ export class CoachTour {
     this.stepEl = root.querySelector('.coach-step') as HTMLDivElement;
     this.nextBtn = root.querySelector('.coach-next') as HTMLButtonElement;
     const skipBtn = root.querySelector('.coach-skip') as HTMLButtonElement;
+    skipBtn.textContent = opts.skipLabel ?? 'Skip tutorial';
 
     // Presses on the dim panels and the tip stop here; the game's own handlers never see them.
     const swallow = (e: Event): void => e.stopPropagation();
@@ -139,6 +152,7 @@ export class CoachTour {
     cancelAnimationFrame(this.raf);
     this.cur?.removeEventListener('click', this.onTargetClick);
     this.cur = null;
+    this.curRect = null;
   }
 
   private goTo(i: number): void {
@@ -155,10 +169,18 @@ export class CoachTour {
     const started = performance.now();
     const tryShow = (): void => {
       if (this.ended) return;
-      const el = step.target();
-      if (el && isShown(el)) {
-        this.show(step, el);
-        return;
+      if (step.rect) {
+        const r = step.rect();
+        if (r && r.width > 0 && r.height > 0) {
+          this.show(step, null);
+          return;
+        }
+      } else {
+        const el = step.target?.() ?? null;
+        if (el && isShown(el)) {
+          this.show(step, el);
+          return;
+        }
       }
       if (performance.now() - started > WAIT_MS) {
         // The screen this step needs never appeared; leave quietly rather than block the game.
@@ -170,11 +192,17 @@ export class CoachTour {
     tryShow();
   }
 
-  private show(step: CoachStep, el: HTMLElement): void {
-    this.cur = el;
-    el.addEventListener('click', this.onTargetClick);
-    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    this.stepEl.textContent = `Tutorial ${this.idx + 1}/${this.opts.steps.length}`;
+  private show(step: CoachStep, el: HTMLElement | null): void {
+    if (el) {
+      this.cur = el;
+      el.addEventListener('click', this.onTargetClick);
+      el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    } else {
+      this.curRect = step.rect ?? null;
+    }
+    const n = this.opts.steps.length;
+    const label = this.opts.stepLabel ?? 'Tutorial';
+    this.stepEl.textContent = n > 1 ? `${label} ${this.idx + 1}/${n}` : label;
     this.titleEl.textContent = step.title;
     this.textEl.textContent = step.text;
     this.nextBtn.textContent = step.nextLabel ?? '';
@@ -182,7 +210,7 @@ export class CoachTour {
     this.place();
     this.setWaiting(false);
     const loop = (): void => {
-      if (this.ended || !this.cur) return;
+      if (this.ended || (!this.cur && !this.curRect)) return;
       this.place();
       this.raf = requestAnimationFrame(loop);
     };
@@ -192,13 +220,22 @@ export class CoachTour {
   /** Keep the hole, the panels and the tip on the target while the layout moves. */
   private place(): void {
     const el = this.cur;
-    if (!el) return;
-    if (!isShown(el)) {
-      // The screen changed some other way: go on to the next step's target.
-      this.goTo(this.idx + 1);
-      return;
+    let r: DOMRect | null = null;
+    if (el) {
+      if (!isShown(el)) {
+        // The screen changed some other way: go on to the next step's target.
+        this.goTo(this.idx + 1);
+        return;
+      }
+      r = el.getBoundingClientRect();
+    } else if (this.curRect) {
+      r = this.curRect();
+      if (!r || r.width <= 0 || r.height <= 0) {
+        this.goTo(this.idx + 1);
+        return;
+      }
     }
-    const r = el.getBoundingClientRect();
+    if (!r) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const x0 = Math.max(0, r.left - PAD);

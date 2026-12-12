@@ -493,6 +493,7 @@ export interface SaveData {
   muted: boolean;
   tutDone: boolean;
   forgeTutDone: boolean; // first-clear Forge tutorial shown (or skipped)
+  pieceTutSeen: number[]; // map themes whose new-piece spotlight was shown (or skipped)
   stars: Record<string, number>;
   upg: Record<UpgradeKey, number>;
   skills: SkillKey[];
@@ -966,6 +967,7 @@ export function defaultSave(): SaveData {
     muted: false,
     tutDone: false,
     forgeTutDone: false,
+    pieceTutSeen: [],
     stars: {},
     upg: { march: 1, multi: 1, rope: 1, gold: 1 },
     skills: [],
@@ -1257,6 +1259,9 @@ export function loadSave(): SaveData {
       s.muted = !!raw.muted;
       s.tutDone = !!raw.tutDone;
       s.forgeTutDone = !!raw.forgeTutDone;
+      s.pieceTutSeen = Array.isArray(raw.pieceTutSeen)
+        ? raw.pieceTutSeen.filter((v: unknown): v is number => typeof v === 'number')
+        : [];
       if (raw.upg && typeof raw.upg === 'object') {
         (['march', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
           const lv = Number(raw.upg[k]);

@@ -77,6 +77,10 @@ import {
   totalClaimedAchieves,
   syncDailyReset,
   SAVE_KEY,
+  projectPoint,
+  PROP_Y,
+  MAP_TOP,
+  wallBounds,
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey, MasteryKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
 import { TACTICAL_CARDS, CARD_SYNERGIES, CARD_MAP } from './game/cards';
@@ -123,10 +127,12 @@ import {
 import type { CannonSkinId, SoldierThemeId, ProfileFrameId } from './game/shop';
 import { BattleScene } from './game/BattleScene';
 import { CoachTour } from './game/coachTour';
+import type { CoachStep } from './game/coachTour';
 import { RunnerScene } from './game/runner/RunnerScene';
 import type { RunnerResult } from './game/runner/RunnerScene';
 import { GIMMICKS, isRunnerTicketStage, latestPassedTicketStage } from './game/runner/runnerData';
 import type { ReviveOfferInfo } from './game/types';
+import { SIEGE_GATE_Y } from './game/types';
 import type {
   HudSnapshot,
   HudSkillState,
@@ -241,11 +247,130 @@ function startForgeCoach(): void {
   forgeCoach.start();
 }
 
+// ───────── New-piece spotlight (stages 2-5, first visit): battle stays frozen until it ends ─────────
+let pieceCoach: CoachTour | null = null;
+
+/** Screen rect of an area given in game-canvas units (W x H), following the canvas's current size. */
+function canvasRect(lx: number, ly: number, lw: number, lh: number): DOMRect | null {
+  const cv = document.querySelector<HTMLCanvasElement>('#game-root canvas');
+  if (!cv) return null;
+  const r = cv.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  const sx = r.width / W;
+  const sy = r.height / H;
+  return new DOMRect(r.left + lx * sx, r.top + ly * sy, lw * sx, lh * sy);
+}
+
+/** Bay prop (turret, shrine, bomb, catapult, ram) drawn at world x on the prop row. */
+function propScreenRect(wx: number): DOMRect | null {
+  const p = projectPoint(wx, PROP_Y);
+  const s = p.s;
+  return canvasRect(p.x - 40 * s, p.y - 56 * s, 80 * s, 88 * s);
+}
+
+/** Enemy castle on the siege map (top of the field). */
+function castleScreenRect(): DOMRect | null {
+  const nb = wallBounds(4, MAP_TOP);
+  const pL = projectPoint(nb[0] - 8, MAP_TOP);
+  const pR = projectPoint(nb[1] + 8, MAP_TOP);
+  const gateY = projectPoint(W * 0.5, SIEGE_GATE_Y).y;
+  const top = Math.max(80, gateY - 126);
+  return canvasRect(pL.x - 30, top, pR.x - pL.x + 60, gateY + 10 - top);
+}
+
+function pieceCoachSteps(ti: number): CoachStep[] {
+  const next = 'Next ▶';
+  const done = 'Got it ✔';
+  if (ti === 1) {
+    return [
+      {
+        rect: () => propScreenRect(318),
+        title: 'New: Gold Turret',
+        text: 'Aim soldiers into the right lane to knock its number down. At 0 it is yours and keeps sending free reinforcements.',
+        nextLabel: done,
+      },
+    ];
+  }
+  if (ti === 2) {
+    return [
+      {
+        rect: () => propScreenRect(316),
+        title: 'New: Hero Shrine',
+        text: 'Aim soldiers into the right lane to charge it. When the ⚡ number hits 0, a hero joins the fight, then it recharges.',
+        nextLabel: done,
+      },
+    ];
+  }
+  if (ti === 3) {
+    return [
+      {
+        rect: () => propScreenRect(94.5),
+        title: 'New: Bomb',
+        text: 'Soldiers in the left lane count it down. At 0 it fires a bomb at the enemy, then refills.',
+        nextLabel: next,
+      },
+      {
+        rect: () => propScreenRect(325.5),
+        title: 'New: Triple Bomb',
+        text: 'Same in the right lane, but it fires 3 bombs in a row.',
+        nextLabel: done,
+      },
+    ];
+  }
+  if (ti === 4) {
+    return [
+      {
+        rect: castleScreenRect,
+        title: 'New: Enemy Castle',
+        text: 'Destroy it to win this stage. Watch out, it fires back!',
+        nextLabel: next,
+      },
+      {
+        rect: () => propScreenRect(94.5),
+        title: 'New: Catapult',
+        text: 'Soldiers in the left lane count it down. At 0 it hurls a boulder at the castle.',
+        nextLabel: next,
+      },
+      {
+        rect: () => propScreenRect(325.5),
+        title: 'New: Battering Ram',
+        text: 'Charge it from the right lane to send a ram at the castle gate (up to 2 at once).',
+        nextLabel: done,
+      },
+    ];
+  }
+  return [];
+}
+
+/** Starts the spotlight for this stage's new pieces, if due. Returns false when there is none to show. */
+function startPieceCoach(onDone: () => void): boolean {
+  if (pieceCoach?.isActive() || S.hard || S.stage < 2 || S.stage > 5) return false;
+  const ti = getSpec(S.stage, S.hard, S.upg.gold).ti;
+  if (S.pieceTutSeen.includes(ti)) return false;
+  const steps = pieceCoachSteps(ti);
+  if (steps.length === 0) return false;
+  // Shown once per map: mark it now so a reload or a skip never brings it back.
+  S.pieceTutSeen = [...S.pieceTutSeen, ti];
+  save();
+  pieceCoach = new CoachTour({
+    onTap: () => sfx.uiClick(),
+    skipLabel: 'Skip',
+    stepLabel: 'New on the field',
+    onEnd: () => {
+      pieceCoach = null;
+      onDone();
+    },
+    steps,
+  });
+  pieceCoach.start();
+  return true;
+}
+
 function canAutoReloadSafely(): boolean {
   const shell = $id('mainShell');
   if (!shell || shell.classList.contains('hidden')) return false;
   if (S.gemPending) return false;
-  if (forgeCoach?.isActive()) return false;
+  if (forgeCoach?.isActive() || pieceCoach?.isActive()) return false;
   const blockers = ['resultModal', 'pauseModal', 'draftModal', 'cardModal'];
   for (let i = 0; i < blockers.length; i++) {
     const el = $id(blockers[i]);
@@ -3670,10 +3795,15 @@ const actions: Record<string, () => void> = {
   confirmBriefing: () => {
     hideIconPopover();
     $id('briefModal')?.classList.add('hidden');
-    battleScene.confirmBriefing();
-    if ($id('cardModal')?.classList.contains('hidden')) {
-      $id('game-root')?.classList.remove('locked');
-    }
+    const goNow = (): void => {
+      battleScene.confirmBriefing();
+      if ($id('cardModal')?.classList.contains('hidden')) {
+        $id('game-root')?.classList.remove('locked');
+      }
+    };
+    // First visit to a map with new pieces: keep the battle frozen and spotlight them first.
+    if (startPieceCoach(goNow)) return;
+    goNow();
   },
   diffStd: () => {
     S.mode = 'std';
