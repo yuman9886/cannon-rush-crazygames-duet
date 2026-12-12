@@ -124,14 +124,24 @@ export const ENEMY_UNIT_GAP = 40;
 export const ENEMY_WAVE_SPAN = 270;
 /**
  * Boss HP as a share of the reference army (best gate in every row, half of enemy losses,
- * no gimmick). 0.7 means only near-best gate play wins [tuning knob].
+ * no gimmick). 0.8: raised from 0.7 on 2026-12-12 after playtests felt easy [tuning knob].
  */
-export const BOSS_SHARE = 0.7;
+export const BOSS_SHARE = 0.8;
 /**
  * The boss is measured against a run that takes the best gate every row and half of each
  * enemy wave's losses. Early hits compound through later ×2 gates, so dodging matters too.
  */
 export const BOSS_REF_HITS = 0.5;
+/**
+ * Siege Giants: a few runs' worth of gate rows have a giant standing in the lane of the best gate,
+ * GIANT_LEAD units before the row. Walking into one costs GIANT_LOSS_SHARE of the army (Iron
+ * Vanguard softens it). The boss reference assumes every giant was avoided [tuning knobs].
+ */
+export const GIANTS_PER_RUN = 2;
+export const GIANT_LEAD = 150;
+export const GIANT_LOSS_SHARE = 0.35;
+/** Half-width of the giant's body on the road (screen px at the army line). */
+export const GIANT_HALF_W = 34;
 
 interface BaseRow {
   kind: 'gates' | 'enemy' | 'finale';
@@ -192,6 +202,15 @@ export interface Finale {
   d: number;
 }
 
+/** A Siege Giant standing in one lane before a gate row. */
+export interface Giant {
+  d: number;
+  lane: number;
+  /** Gate row it guards. */
+  rowIdx: number;
+  done: boolean;
+}
+
 export type RunnerEvent = GateRow | EnemyGroup;
 
 export interface RunnerPlan {
@@ -200,6 +219,7 @@ export interface RunnerPlan {
   road: RoadTypeDef;
   offered: RunnerGimmick[];
   events: RunnerEvent[];
+  giants: Giant[];
   finale: Finale;
   unitPower: number;
   refPower: number;
@@ -322,7 +342,29 @@ export function buildRunnerPlan(stage: number, s: SaveData): RunnerPlan {
     }
   });
 
-  return { stage: st, hard, road, offered, events, finale, unitPower, refPower, spec };
+  // Siege Giants guard the best gate of a few later rows (rows 3 to 7, never the first two).
+  const giants: Giant[] = [];
+  const gateRows = events.filter((e): e is GateRow => e.kind === 'gates' && e.rowIdx >= 2);
+  const picks = shuffle(gateRows, rnd).slice(0, GIANTS_PER_RUN).map((r) => r.rowIdx);
+  const none = gimmickMods(null);
+  let n = 1;
+  for (const e of events) {
+    if (e.kind !== 'gates') {
+      n = Math.max(0, n - Math.round(enemyLoss(e, unitPower, none) * BOSS_REF_HITS));
+      continue;
+    }
+    const vals = e.ops.map((op) => applyOp(n, op));
+    const lane = vals.indexOf(Math.max(...vals));
+    if (picks.includes(e.rowIdx)) giants.push({ d: e.d - GIANT_LEAD, lane, rowIdx: e.rowIdx, done: false });
+    n = vals[lane];
+  }
+
+  return { stage: st, hard, road, offered, events, giants, finale, unitPower, refPower, spec };
+}
+
+/** Soldiers a Siege Giant takes from an army of n. */
+export function giantLoss(n: number, mods: GimmickMods): number {
+  return n <= 0 ? 0 : Math.max(1, Math.ceil(n * GIANT_LOSS_SHARE * mods.lossMult));
 }
 
 /** Soldiers lost when the army hits an enemy group. */
@@ -350,11 +392,16 @@ export const RUNNER_BOSS = {
  * and `hitShare` of each enemy wave's loss taken (1 = walked into every enemy, 0 = dodged all).
  * Every gate op is monotonic, so taking the best op each row is optimal.
  */
-export function bestArmy(plan: RunnerPlan, hitShare = 1): number {
+export function bestArmy(plan: RunnerPlan, hitShare = 1, giantHits = 0): number {
   const none = gimmickMods(null);
   let n = 1;
+  let giantsLeft = giantHits;
   for (const e of plan.events) {
     if (e.kind === 'gates') {
+      if (giantsLeft > 0 && plan.giants.some((g) => g.rowIdx === e.rowIdx)) {
+        n -= giantLoss(n, none);
+        giantsLeft--;
+      }
       const ops = modOps(e.baseOps, e.rowIdx, plan.road, none);
       n = Math.max(...ops.map((op) => applyOp(n, op)));
     } else n = Math.max(0, n - Math.round(enemyLoss(e, plan.unitPower, none) * hitShare));
@@ -377,7 +424,7 @@ export interface RunnerReward {
 /** Ruby-first reward (doc 4.5): log curve so a strong army still gains from better play. */
 export function runnerReward(win: boolean, armyAtCastle: number, guards: number, stage: number, s: SaveData, mods: GimmickMods): RunnerReward {
   if (!win) return { win: false, mult: 0, rubies: 10, gold: 0 };
-  // The boss needs about 70% of the best army, so a win is worth a lot and surplus adds up to ×2.
+  // The boss needs about 80% of the reference army, so a win is worth a lot and surplus adds up to ×2.
   const ratio = Math.max(1, armyAtCastle / Math.max(1, guards));
   const mult = Math.min(2, 1 + 2 * (ratio - 1));
   const rubies = Math.round((20 + 15 * mult) * mods.rewardMult);
