@@ -37,7 +37,7 @@ export const GIMMICKS: Record<RunnerGimmick, GimmickDef> = {
     id: 'banner',
     icon: '🚩',
     name: 'Bannerman',
-    short: '1st gates + ×2',
+    short: '1st gates + ×1.5',
     art: 'actor-bannerman',
     color: ['#f59e0b', '#b45309'],
   },
@@ -53,7 +53,7 @@ export const GIMMICKS: Record<RunnerGimmick, GimmickDef> = {
     id: 'lancer',
     icon: '🔱',
     name: 'Lancer Charge',
-    short: 'Boss HP -50%',
+    short: 'Boss HP -20%',
     art: 'actor-lancer',
     color: ['#38bdf8', '#0369a1'],
   },
@@ -81,7 +81,7 @@ export interface RoadTypeDef {
 export const ROAD_TYPES: Record<RoadType, RoadTypeDef> = {
   standard: { id: 'standard', icon: '🛤️', name: 'Standard Road', enemyMult: 1, plusMult: 1, finaleMult: 1, counter: 'banner' },
   ambush: { id: 'ambush', icon: '⚔️', name: 'Ambush Road', enemyMult: 1.5, plusMult: 1.3, finaleMult: 1, counter: 'iron' },
-  fortress: { id: 'fortress', icon: '🏰', name: 'Fortress Road', enemyMult: 0.7, plusMult: 1, finaleMult: 1.6, counter: 'lancer' },
+  fortress: { id: 'fortress', icon: '🏰', name: 'Fortress Road', enemyMult: 0.7, plusMult: 1, finaleMult: 1.12, counter: 'lancer' },
 };
 
 /** Gimmick modifiers applied to the run once the cannon shot lands. */
@@ -100,11 +100,11 @@ export interface GimmickMods {
 
 export function gimmickMods(g: RunnerGimmick | null): GimmickMods {
   const m: GimmickMods = { plusMult: 1, firstRowPlusMult: 1, lossMult: 1, finaleMult: 1, rewardMult: 1 };
-  if (g === 'banner') m.firstRowPlusMult = 2;
+  if (g === 'banner') m.firstRowPlusMult = 1.5;
   else if (g === 'iron') {
-    m.plusMult = 0.8;
+    m.plusMult = 0.9;
     m.lossMult = 0.6;
-  } else if (g === 'lancer') m.finaleMult = 0.5;
+  } else if (g === 'lancer') m.finaleMult = 0.8;
   else if (g === 'greed') {
     m.lossMult = 1.25;
     m.rewardMult = 1.6;
@@ -118,6 +118,20 @@ export function gimmickMods(g: RunnerGimmick | null): GimmickMods {
 export const RUN_SPEED = 130;
 export const FIRST_EVENT_D = 300;
 export const EVENT_GAP = 380;
+/** Most enemies in one wave, and how far apart they walk (world units). */
+export const ENEMY_UNITS_MAX = 12;
+export const ENEMY_UNIT_GAP = 40;
+export const ENEMY_WAVE_SPAN = 270;
+/**
+ * Boss HP as a share of the reference army (best gate in every row, half of enemy losses,
+ * no gimmick). 0.7 means only near-best gate play wins [tuning knob].
+ */
+export const BOSS_SHARE = 0.7;
+/**
+ * The boss is measured against a run that takes the best gate every row and half of each
+ * enemy wave's losses. Early hits compound through later ×2 gates, so dodging matters too.
+ */
+export const BOSS_REF_HITS = 0.5;
 
 interface BaseRow {
   kind: 'gates' | 'enemy' | 'finale';
@@ -165,14 +179,17 @@ export interface EnemyGroup {
   hp: number;
   /** Enemy bodies drawn and fought. */
   bodies: number;
+  /**
+   * The enemies that walk at the army one by one: u is the position across the road (0 left edge,
+   * 1 right edge) and dd how far after d each one stands.
+   */
+  units: { u: number; dd: number }[];
   done: boolean;
 }
 
 export interface Finale {
   kind: 'finale';
   d: number;
-  /** Design guards before gimmick (road modifier applied). */
-  baseGuards: number;
 }
 
 export type RunnerEvent = GateRow | EnemyGroup;
@@ -269,7 +286,7 @@ export function buildRunnerPlan(stage: number, s: SaveData): RunnerPlan {
   const offered = shuffle([road.counter, ...shuffle(others, rnd).slice(0, 2)], rnd);
 
   const events: RunnerEvent[] = [];
-  let finale: Finale = { kind: 'finale', d: 0, baseGuards: 0 };
+  let finale: Finale = { kind: 'finale', d: 0 };
   let rowIdx = 0;
   const enemyRows = BASE_ROAD.filter((r) => r.kind === 'enemy').length;
   let enemyIdx = 0;
@@ -287,9 +304,21 @@ export function buildRunnerPlan(stage: number, s: SaveData): RunnerPlan {
       let lanes = row.lanes ? row.lanes.slice() : null;
       if (lanes && rnd() < 0.5) lanes = lanes.map((l) => 2 - l);
       const bodies = Math.max(1, Math.min(40, Math.round((designLoss * refPower) / hp)));
-      events.push({ kind: 'enemy', d, designLoss, lanes, hp, bodies, done: false });
+      // Each wave sends its enemies one at a time, spread across the whole road.
+      const n = Math.max(1, Math.min(ENEMY_UNITS_MAX, 3 + 3 * (enemyIdx - 1)));
+      const gap = Math.min(ENEMY_UNIT_GAP, ENEMY_WAVE_SPAN / Math.max(1, n - 1));
+      const units: { u: number; dd: number }[] = [];
+      let prev = rnd();
+      for (let k = 0; k < n; k++) {
+        // Step at least a third of the road from the last one, so a wave can't be dodged by standing still.
+        let u = rnd();
+        for (let tries = 0; tries < 4 && Math.abs(u - prev) < 0.33; tries++) u = rnd();
+        prev = u;
+        units.push({ u, dd: k * gap });
+      }
+      events.push({ kind: 'enemy', d, designLoss, lanes, hp, bodies, units, done: false });
     } else {
-      finale = { kind: 'finale', d: d + 120, baseGuards: Math.round((row.loss ?? 35) * road.finaleMult) };
+      finale = { kind: 'finale', d: d + 120 };
     }
   });
 
@@ -301,7 +330,6 @@ export function enemyLoss(g: EnemyGroup, unitPower: number, mods: GimmickMods): 
   return Math.max(1, Math.ceil(((g.bodies * g.hp) / Math.max(1, unitPower)) * mods.lossMult));
 }
 
-/** Boss HP at the end of the road, in soldiers the army must spend to beat it. */
 /**
  * The boss that waits at the end of the Bonus Run road. Its HP is finaleGuards().
  * Frames: idle walk, a rearing windup, and the slam (feet back down). The first set whose
@@ -317,9 +345,26 @@ export const RUNNER_BOSS = {
   slamEvery: 1.4,
 } as const;
 
+/**
+ * The army a near-perfect run brings to the boss, with no gimmick: the best gate in every row,
+ * and `hitShare` of each enemy wave's loss taken (1 = walked into every enemy, 0 = dodged all).
+ * Every gate op is monotonic, so taking the best op each row is optimal.
+ */
+export function bestArmy(plan: RunnerPlan, hitShare = 1): number {
+  const none = gimmickMods(null);
+  let n = 1;
+  for (const e of plan.events) {
+    if (e.kind === 'gates') {
+      const ops = modOps(e.baseOps, e.rowIdx, plan.road, none);
+      n = Math.max(...ops.map((op) => applyOp(n, op)));
+    } else n = Math.max(0, n - Math.round(enemyLoss(e, plan.unitPower, none) * hitShare));
+  }
+  return n;
+}
+
+/** Boss HP at the end of the road, in soldiers the army must spend to beat it. */
 export function finaleGuards(plan: RunnerPlan, mods: GimmickMods): number {
-  const q = Math.max(0.5, Math.min(2, plan.refPower / Math.max(1, plan.unitPower)));
-  return Math.max(1, Math.ceil(plan.finale.baseGuards * mods.finaleMult * q * mods.lossMult));
+  return Math.max(1, Math.ceil(bestArmy(plan, BOSS_REF_HITS) * BOSS_SHARE * plan.road.finaleMult * mods.finaleMult));
 }
 
 export interface RunnerReward {
@@ -332,9 +377,10 @@ export interface RunnerReward {
 /** Ruby-first reward (doc 4.5): log curve so a strong army still gains from better play. */
 export function runnerReward(win: boolean, armyAtCastle: number, guards: number, stage: number, s: SaveData, mods: GimmickMods): RunnerReward {
   if (!win) return { win: false, mult: 0, rubies: 10, gold: 0 };
+  // The boss needs about 70% of the best army, so a win is worth a lot and surplus adds up to ×2.
   const ratio = Math.max(1, armyAtCastle / Math.max(1, guards));
-  const mult = Math.min(4, 1 + 0.5 * Math.log2(ratio));
-  const rubies = Math.round((15 + 10 * mult) * mods.rewardMult);
+  const mult = Math.min(2, 1 + 2 * (ratio - 1));
+  const rubies = Math.round((20 + 15 * mult) * mods.rewardMult);
   const gold = Math.round(estimateStageRunGold(stage) * 0.25 * mult * (s.hard ? 1.5 : 1) * getMasteryMult(s, 'gold'));
   return { win: true, mult, rubies, gold };
 }

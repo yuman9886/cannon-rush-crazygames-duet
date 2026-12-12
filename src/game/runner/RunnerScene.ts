@@ -77,15 +77,21 @@ const WALL_AFTER = 6;
 const SWAY_AMP = 26;
 const FINALE_STOP = 150;
 
+interface EnemyUnitView {
+  x: number;
+  dd: number;
+  share: number;
+  spr: Phaser.GameObjects.Image;
+  tag: Phaser.GameObjects.Text | null;
+  done: boolean;
+  fadeT: number;
+}
+
+/** One wave: single enemies spread down the road, each costing its own share of the wave's loss. */
 interface EnemyView {
   ev: EnemyGroup;
-  xl: number;
-  xr: number;
   loss: number;
-  spots: { x: number; dd: number }[];
-  sprites: Phaser.GameObjects.Image[];
-  label: Phaser.GameObjects.Text;
-  fadeT: number;
+  units: EnemyUnitView[];
 }
 
 interface GateView {
@@ -165,6 +171,8 @@ export class RunnerScene extends Phaser.Scene {
   private cannon!: Phaser.GameObjects.Image;
   private shot!: Phaser.GameObjects.Image;
   private openGates: Phaser.GameObjects.Image[] = [];
+  /** Screen-size captions over the opening gates, so the effect reads at phone size. */
+  private openGateCaps: Phaser.GameObjects.Text[] = [];
   private gateViews: GateView[] = [];
   private enemyViews: EnemyView[] = [];
   private pops: Pop[] = [];
@@ -258,6 +266,7 @@ export class RunnerScene extends Phaser.Scene {
     this.gateViews = [];
     this.enemyViews = [];
     this.openGates = [];
+    this.openGateCaps = [];
     this.bossSlamT = 0;
     this.bossDownT = 0;
     this.crowd = [];
@@ -285,6 +294,22 @@ export class RunnerScene extends Phaser.Scene {
     // Opening gimmick gates (row at d = 0).
     this.plan.offered.forEach((g) => {
       this.openGates.push(this.add.image(-200, -200, this.gimmickGateTex(g)).setOrigin(0.5, 1));
+      const def = GIMMICKS[g];
+      this.openGateCaps.push(
+        this.add
+          .text(-200, -200, `${def.name}\n${def.short}`, {
+            fontFamily: FONT,
+            fontSize: '15px',
+            color: '#fff6d6',
+            align: 'center',
+            backgroundColor: 'rgba(15,20,35,0.86)',
+            padding: { x: 6, y: 4 },
+            lineSpacing: 2,
+          })
+          .setOrigin(0.5, 1)
+          .setDepth(52)
+          .setVisible(false),
+      );
     });
 
     for (const ev of this.plan.events) {
@@ -395,8 +420,11 @@ export class RunnerScene extends Phaser.Scene {
     const next = this.enemyViews.find((v) => !v.ev.done && v.ev.d >= this.dist - 20);
     if (next) {
       next.ev.done = true;
-      next.fadeT = 0.01;
-      next.label.setVisible(false);
+      for (const u of next.units) {
+        if (u.done) continue;
+        u.done = true;
+        u.fadeT = 0.01;
+      }
     }
     this.phase = this.resumePhase;
     this.addPop(`REVIVED +${this.count}`, '#9fe3ff');
@@ -593,10 +621,7 @@ export class RunnerScene extends Phaser.Scene {
       gv.row.ops = modOps(gv.row.baseOps, gv.row.rowIdx, this.plan.road, this.mods);
       gv.row.ops.forEach((op, i) => gv.imgs[i].setTexture(this.gateTex(op)));
     }
-    for (const v of this.enemyViews) {
-      v.loss = enemyLoss(v.ev, this.plan.unitPower, this.mods);
-      v.label.setText(`⚔ −${v.loss}`);
-    }
+    for (const v of this.enemyViews) this.setEnemyShares(v, enemyLoss(v.ev, this.plan.unitPower, this.mods));
     this.openGates.forEach((img, i) => img.setAlpha(i === best ? 1 : 0.35));
     const def = GIMMICKS[g];
     this.gimmickText.setText(`${def.icon} ${def.name}`);
@@ -629,23 +654,23 @@ export class RunnerScene extends Phaser.Scene {
     }
     for (const v of this.enemyViews) {
       if (v.ev.done || this.dist < v.ev.d - 8) continue;
-      v.ev.done = true;
-      const r = this.crowdRadius();
-      const hit = this.armyX + r > v.xl && this.armyX - r < v.xr;
-      if (!hit) {
-        this.addPop('Dodged!', '#d6f0ff');
-        continue;
+      for (const u of v.units) {
+        if (u.done || this.dist < v.ev.d + u.dd - 8) continue;
+        u.done = true;
+        const r = this.crowdRadius() + 12;
+        if (Math.abs(this.armyX - u.x) > r) continue; // slipped past this one
+        u.fadeT = 0.01;
+        if (u.share <= 0) continue;
+        this.count = Math.max(0, this.count - u.share);
+        this.addPop(`−${u.share}`, '#ff8a8a');
+        sfx.hit();
+        for (let i = 0; i < 3; i++) this.addBurst(u.x + (Math.random() - 0.5) * 24, ARMY_WY - 30 - Math.random() * 20, 0xff6b5a);
+        if (this.count <= 0) {
+          this.fail();
+          return;
+        }
       }
-      this.count = Math.max(0, this.count - v.loss);
-      v.fadeT = 0.01;
-      v.label.setVisible(false);
-      this.addPop(`−${v.loss}`, '#ff8a8a');
-      sfx.hit();
-      for (let i = 0; i < 6; i++) this.addBurst(this.armyX + (Math.random() - 0.5) * r * 2, ARMY_WY - 30 - Math.random() * 20, 0xff6b5a);
-      if (this.count <= 0) {
-        this.fail();
-        return;
-      }
+      if (v.units.every((u) => u.done)) v.ev.done = true;
     }
   }
 
@@ -850,6 +875,17 @@ export class RunnerScene extends Phaser.Scene {
       const x = this.gimmick ? LANE_CX[i] : this.openGateX(i);
       this.placeGateImg(img, x, wy, LANE_W * 0.94);
       if (this.phase === 'run' && this.dist > 30) img.setVisible(false);
+      const cap = this.openGateCaps[i];
+      if (!cap) return;
+      const show = (this.phase === 'preview' || this.phase === 'aim' || this.phase === 'flight') && img.visible;
+      cap.setVisible(show);
+      if (!show) return;
+      const p = projectPoint(x, wy);
+      const maxW = Math.max(90, Math.min(136, LANE_W * p.s - 4));
+      cap.setWordWrapWidth(maxW - 12);
+      cap.setPosition(p.x, img.y - img.displayHeight * 0.96);
+      cap.setScale(Math.min(1, maxW / Math.max(1, cap.width)));
+      cap.setAlpha(img.alpha);
     });
   }
 
@@ -862,29 +898,28 @@ export class RunnerScene extends Phaser.Scene {
 
   private drawEnemies(dt: number): void {
     for (const v of this.enemyViews) {
-      if (v.fadeT > 0) v.fadeT += dt;
-      const alpha = v.fadeT > 0 ? Math.max(0, 1 - v.fadeT / 0.35) : 1;
-      let topY = Infinity;
-      v.sprites.forEach((spr, i) => {
-        const sp = v.spots[i];
-        const wy = this.wyFor(v.ev.d + sp.dd);
+      v.units.forEach((u, i) => {
+        if (u.fadeT > 0) u.fadeT += dt;
+        const alpha = u.fadeT > 0 ? Math.max(0, 1 - u.fadeT / 0.3) : 1;
+        const wy = this.wyFor(v.ev.d + u.dd);
+        // A unit the army slipped past keeps walking off-screen; a hit one fades.
         if (!this.visibleWy(wy) || alpha <= 0) {
-          spr.setVisible(false);
+          u.spr.setVisible(false);
+          u.tag?.setVisible(false);
           return;
         }
-        const p = projectPoint(sp.x, wy);
+        const p = projectPoint(u.x, wy);
         const bob = Math.sin(this.time.now / 140 + i) * 1.2;
-        spr.setVisible(true);
-        spr.setAlpha(alpha);
-        spr.setPosition(p.x, p.y + bob);
-        spr.setScale(getAssetBaseScale(this, spr.texture.key) * unitPerspScale(p.s) * 0.95);
-        spr.setDepth(10 + p.y / 100);
-        topY = Math.min(topY, p.y - 30 * p.s);
+        const sc = getAssetBaseScale(this, u.spr.texture.key) * unitPerspScale(p.s) * 1.05;
+        u.spr.setVisible(true).setAlpha(alpha).setPosition(p.x, p.y + bob).setScale(sc).setDepth(10 + p.y / 100);
+        if (u.tag) {
+          u.tag
+            .setVisible(alpha > 0.5 && u.fadeT === 0)
+            .setPosition(p.x, p.y + bob - 40 * p.s)
+            .setScale(Math.max(0.55, p.s))
+            .setDepth(45 + p.y / 1000);
+        }
       });
-      if (!v.ev.done && topY < Infinity) {
-        const c = projectPoint((v.xl + v.xr) / 2, this.wyFor(v.ev.d));
-        v.label.setVisible(true).setPosition(c.x, topY - 4).setScale(Math.max(0.6, c.s));
-      } else if (!v.ev.done) v.label.setVisible(false);
     }
   }
 
@@ -1069,32 +1104,42 @@ export class RunnerScene extends Phaser.Scene {
   }
 
   private makeEnemyView(ev: EnemyGroup): EnemyView {
-    let xl = ROAD_L + 6;
-    let xr = ROAD_R - 6;
-    if (ev.lanes && ev.lanes.length) {
-      const lo = Math.min(...ev.lanes);
-      const hi = Math.max(...ev.lanes);
-      xl = ROAD_L + LANE_W * lo + 8;
-      xr = ROAD_L + LANE_W * (hi + 1) - 8;
-    }
-    const loss = enemyLoss(ev, this.plan.unitPower, this.mods);
-    const vis = Math.max(3, Math.min(30, Math.round(loss * 1.2)));
-    const span = xr - xl;
-    const cols = Math.max(2, Math.min(12, Math.round(span / 24)));
-    const spots: { x: number; dd: number }[] = [];
-    for (let i = 0; i < vis; i++) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      spots.push({ x: xl + 10 + ((span - 20) * (col + (row % 2) * 0.5)) / Math.max(1, cols - 0.5), dd: row * 26 });
-    }
     const key = this.redKeyForHp(Math.round(ev.hp / Math.max(1, this.plan.spec.enemyHpMult)));
-    const sprites = spots.map(() => this.add.image(-50, -50, key).setOrigin(0.5, 0.82).setVisible(false));
-    const label = this.add
-      .text(-100, -100, `⚔ −${loss}`, { fontFamily: FONT, fontSize: '22px', color: '#ffd0d0', stroke: '#5a0f0f', strokeThickness: 5 })
-      .setOrigin(0.5, 1)
-      .setDepth(45)
-      .setVisible(false);
-    return { ev, xl, xr, loss, spots, sprites, label, fadeT: 0 };
+    const left = ROAD_L + 18;
+    const span = ROAD_R - ROAD_L - 36;
+    const units: EnemyUnitView[] = ev.units.map((u) => ({
+      x: left + u.u * span,
+      dd: u.dd,
+      share: 0,
+      spr: this.add.image(-50, -50, key).setOrigin(0.5, 0.82).setVisible(false),
+      tag: null,
+      done: false,
+      fadeT: 0,
+    }));
+    const v: EnemyView = { ev, loss: 0, units };
+    this.setEnemyShares(v, enemyLoss(ev, this.plan.unitPower, this.mods));
+    return v;
+  }
+
+  /** Split a wave's loss across its units; each one shows its own cost when it is more than 1. */
+  private setEnemyShares(v: EnemyView, loss: number): void {
+    v.loss = loss;
+    const n = v.units.length;
+    v.units.forEach((u, i) => {
+      u.share = Math.floor(loss / n) + (i < loss % n ? 1 : 0);
+      if (u.share > 1) {
+        if (!u.tag) {
+          u.tag = this.add
+            .text(-100, -100, '', { fontFamily: FONT, fontSize: '18px', color: '#ffd0d0', stroke: '#5a0f0f', strokeThickness: 5 })
+            .setOrigin(0.5, 1)
+            .setVisible(false);
+        }
+        u.tag.setText(`−${u.share}`);
+      } else if (u.tag) {
+        u.tag.destroy();
+        u.tag = null;
+      }
+    });
   }
 
   /** Gate art from the game's own assets: the stone-and-gold arch with the lane banner on top. */
@@ -1256,12 +1301,12 @@ export class RunnerScene extends Phaser.Scene {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(def.icon, tw / 2, archY + archH * 0.55);
     const ly = archY + archH * 0.8;
-    ctx.font = `17px ${FONT}`;
-    const lw = Math.min(tw * 0.62, ctx.measureText(def.short).width + 14);
-    ctx.fillStyle = 'rgba(15,20,35,0.72)';
-    roundRect(ctx, tw / 2 - lw / 2, ly - 13, lw, 26, 9);
+    ctx.font = `24px ${FONT}`;
+    const lw = Math.min(tw * 0.9, ctx.measureText(def.short).width + 16);
+    ctx.fillStyle = 'rgba(15,20,35,0.85)';
+    roundRect(ctx, tw / 2 - lw / 2, ly - 17, lw, 34, 10);
     ctx.fill();
-    this.bannerText(ctx, def.short, tw / 2, ly, tw * 0.58, 17);
+    this.bannerText(ctx, def.short, tw / 2, ly, tw * 0.86, 24);
     tex.refresh();
     return key;
   }
