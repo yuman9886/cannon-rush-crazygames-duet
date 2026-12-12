@@ -265,7 +265,7 @@ function canvasRect(lx: number, ly: number, lw: number, lh: number): DOMRect | n
 function propScreenRect(wx: number): DOMRect | null {
   const p = projectPoint(wx, PROP_Y);
   const s = p.s;
-  return canvasRect(p.x - 40 * s, p.y - 56 * s, 80 * s, 88 * s);
+  return canvasRect(p.x - 46 * s, p.y - 56 * s, 92 * s, 88 * s);
 }
 
 /** Enemy castle on the siege map (top of the field). */
@@ -275,7 +275,8 @@ function castleScreenRect(): DOMRect | null {
   const pR = projectPoint(nb[1] + 8, MAP_TOP);
   const gateY = projectPoint(W * 0.5, SIEGE_GATE_Y).y;
   const top = Math.max(80, gateY - 126);
-  return canvasRect(pL.x - 30, top, pR.x - pL.x + 60, gateY + 10 - top);
+  const w = Math.min(W - 4, pR.x - pL.x + 84);
+  return canvasRect(W * 0.5 - w * 0.5, top, w, gateY + 10 - top);
 }
 
 function pieceCoachSteps(ti: number): CoachStep[] {
@@ -352,6 +353,9 @@ function startPieceCoach(onDone: () => void): boolean {
   // Shown once per map: mark it now so a reload or a skip never brings it back.
   S.pieceTutSeen = [...S.pieceTutSeen, ti];
   save();
+  // The HUD shows through the dim layer; the stage chip only refreshes once the battle ticks.
+  const stChip = $id('hudStage');
+  if (stChip) stChip.textContent = `ST ${S.stage}`;
   pieceCoach = new CoachTour({
     onTap: () => sfx.uiClick(),
     skipLabel: 'Skip',
