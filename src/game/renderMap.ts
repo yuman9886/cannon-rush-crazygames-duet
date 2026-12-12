@@ -24,9 +24,20 @@ import {
   wallBounds,
   rRect,
   formatGold,
+  tpx,
+  getCanvasTextScale,
 } from './stages';
 import { BARREL_19, HERO_WALL_Y, HERO_SHRINE_Y, DIV5_1, DIV5_2, DIV5_3, DIV5_4 } from './types';
 import type { BoulderPile } from './types';
+
+/** Enlarge a prop's counter plate and its text together around y = cy (PC only; no-op on mobile). */
+function labelZoom(ctx: CanvasRenderingContext2D, cy: number): void {
+  const k = getCanvasTextScale();
+  if (k <= 1.001) return;
+  ctx.translate(0, cy);
+  ctx.scale(k, k);
+  ctx.translate(0, -cy);
+}
 
 export interface UnderlayState {
   ti: number;
@@ -1840,7 +1851,7 @@ export function drawGate(
     ctx.fill();
   }
 
-  const fontPx = Math.max(10, Math.round(13.5 * s));
+  const fontPx = tpx(Math.max(10, Math.round(13.5 * s)));
   ctx.font = `900 ${fontPx}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.strokeStyle = '#0f172a';
@@ -1933,7 +1944,7 @@ export function drawRope(
     ctx.setLineDash([]);
   }
 
-  const fontPx = Math.max(11, Math.round(14.5 * s));
+  const fontPx = tpx(Math.max(11, Math.round(14.5 * s)));
   ctx.font = `900 ${fontPx}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.strokeStyle = '#1e1108';
@@ -1996,6 +2007,7 @@ export function drawUnderlayProps(
         uCtx.fill();
       }
       drawPropSprite(uCtx, imgs.turret, 62, -16, 66, skipPropSprites);
+      labelZoom(uCtx, 19);
       uCtx.fillStyle = '#0f172a';
       rRect(uCtx, -24, 10, 48, 18, 5);
       uCtx.fill();
@@ -2038,6 +2050,7 @@ export function drawUnderlayProps(
         uCtx.fillStyle = cap || p / 19 < rt ? '#1d4ed8' : '#451a03';
         uCtx.fill();
       }
+      labelZoom(uCtx, 22);
       uCtx.font = '900 12px ' + FONT;
       uCtx.textAlign = 'center';
       uCtx.strokeStyle = '#1e1108';
@@ -2089,6 +2102,7 @@ export function drawUnderlayProps(
     }
 
     // Charge Counter Plaque
+    labelZoom(uCtx, 15.5);
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -24, 6, 48, 19, 5);
     uCtx.fill();
@@ -2141,6 +2155,7 @@ export function drawUnderlayProps(
       uCtx.fill();
     }
     // Refill charge bar + HP label
+    labelZoom(uCtx, 15);
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -22, 6, 44, 18, 5);
     uCtx.fill();
@@ -2192,6 +2207,7 @@ export function drawUnderlayProps(
         uCtx.fill();
       }
     }
+    labelZoom(uCtx, 15);
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -23, 6, 46, 18, 5);
     uCtx.fill();
@@ -2248,6 +2264,7 @@ export function drawUnderlayProps(
       uCtx.fill();
     }
     // Refill charge bar + HP label
+    labelZoom(uCtx, 15);
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -22, 6, 44, 18, 5);
     uCtx.fill();
@@ -2296,6 +2313,7 @@ export function drawUnderlayProps(
       uCtx.arc(0, -18, 5.5, 0, Math.PI * 2);
       uCtx.fill();
     }
+    labelZoom(uCtx, 15);
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -23, 6, 46, 18, 5);
     uCtx.fill();
@@ -2352,6 +2370,7 @@ export function drawUnderlayProps(
         uCtx.fill();
       }
     }
+    labelZoom(uCtx, 15);
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -23, 6, 46, 18, 5);
     uCtx.fill();
@@ -2398,6 +2417,7 @@ export function drawUnderlayProps(
       uCtx.fillStyle = '#fbbf24';
       uCtx.fillRect(-5, -47, 10, 3.5);
     }
+    labelZoom(uCtx, 15);
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -23, 6, 46, 18, 5);
     uCtx.fill();
@@ -2469,6 +2489,8 @@ export function drawUnderlayProps(
       }
 
       // Top class name tag
+      uCtx.save();
+      labelZoom(uCtx, -48);
       uCtx.fillStyle = 'rgba(9,13,22,0.88)';
       rRect(uCtx, -31, -56, 62, 16, 4);
       uCtx.fill();
@@ -2479,8 +2501,10 @@ export function drawUnderlayProps(
       uCtx.textAlign = 'center';
       uCtx.fillStyle = '#ffffff';
       uCtx.fillText(c.tag, 0, -44.5);
+      uCtx.restore();
 
       // Bottom charge gauge bar + remaining count
+      labelZoom(uCtx, 17);
       uCtx.fillStyle = '#0f172a';
       rRect(uCtx, -26, 8, 52, 18, 5);
       uCtx.fill();
@@ -2533,6 +2557,7 @@ export function drawUnderlayProps(
           uCtx.stroke();
         }
       }
+      labelZoom(uCtx, 20);
       uCtx.fillStyle = '#0f172a';
       rRect(uCtx, -25, 11, 50, 18, 4.5);
       uCtx.fill();
@@ -2580,6 +2605,7 @@ export function drawUnderlayProps(
           uCtx.stroke();
         }
       }
+      labelZoom(uCtx, 20);
       uCtx.fillStyle = '#0f172a';
       rRect(uCtx, -25, 11, 50, 18, 4.5);
       uCtx.fill();
@@ -2628,6 +2654,7 @@ export function drawUnderlayProps(
           uCtx.stroke();
         }
       }
+      labelZoom(uCtx, 20);
       uCtx.fillStyle = '#0f172a';
       rRect(uCtx, -25, 11, 50, 18, 4.5);
       uCtx.fill();
@@ -2682,6 +2709,7 @@ export function drawUnderlayProps(
           uCtx.stroke();
         }
         const ratio = Math.max(0, Math.min(1, bp.hp / Math.max(1, bp.maxHp)));
+        labelZoom(uCtx, -40);
         uCtx.fillStyle = '#0f172a';
         rRect(uCtx, -24, -38, 48, 7, 3);
         uCtx.fill();

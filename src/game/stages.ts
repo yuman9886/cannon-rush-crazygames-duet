@@ -2320,6 +2320,19 @@ export function wallBounds(ti: number, y: number): [number, number] {
   return [56 - 14 * k3, 374 + 8 * k3];
 }
 
+// ───────── Canvas text scale: PC shows the 420x760 game scaled down, so battle text is drawn larger there ─────────
+let canvasTextScale = 1;
+export function setCanvasTextScale(v: number): void {
+  canvasTextScale = Math.max(1, Math.min(1.6, v));
+}
+export function getCanvasTextScale(): number {
+  return canvasTextScale;
+}
+/** Font size in px for battle canvas text, enlarged on PC. */
+export function tpx(px: number): number {
+  return Math.round(px * canvasTextScale * 10) / 10;
+}
+
 export function rRect(
   c: CanvasRenderingContext2D,
   x: number,

@@ -81,6 +81,7 @@ import {
   PROP_Y,
   MAP_TOP,
   wallBounds,
+  setCanvasTextScale,
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey, MasteryKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
 import { TACTICAL_CARDS, CARD_SYNERGIES, CARD_MAP } from './game/cards';
@@ -4785,8 +4786,11 @@ function applyStageScale(): void {
   if (desktop) {
     const scale = Math.min((vh - 12) / APP_H, (vw - 12) / APP_W);
     document.documentElement.style.setProperty('--app-scale', Math.max(0.3, scale).toFixed(4));
+    // PC: the whole 420x760 stage is shrunk, so battle labels on the canvas get too small to read.
+    setCanvasTextScale(Math.min(1.5, Math.max(1.25, 1.05 / Math.max(0.3, scale))));
   } else {
     document.documentElement.style.setProperty('--app-scale', '1');
+    setCanvasTextScale(1);
   }
   try {
     phaserGame.scale.refresh();

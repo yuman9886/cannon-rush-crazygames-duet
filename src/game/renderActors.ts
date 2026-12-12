@@ -1,4 +1,4 @@
-import { W, H, MAP_TOP, FONT, projectPoint, unitPerspScale, wallBounds, rRect, formatCompactNum } from './stages';
+import { W, H, MAP_TOP, FONT, projectPoint, unitPerspScale, wallBounds, rRect, formatCompactNum, tpx } from './stages';
 import type { StageSpec } from './stages';
 import { drawGate } from './renderMap';
 import { SIEGE_GATE_Y } from './types';
@@ -512,7 +512,7 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
     ctx.fill();
   }
   const tY = isBigRaid ? titleY : by - 5 * s;
-  ctx.font = `900 ${Math.max(isBigRaid ? 11 : 9.5, Math.round((isBigRaid ? 12.5 : 11) * s))}px ${FONT}`;
+  ctx.font = `900 ${tpx(Math.max(isBigRaid ? 11 : 9.5, Math.round((isBigRaid ? 12.5 : 11) * s)))}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.strokeStyle = '#09090b';
   ctx.lineWidth = 3.2;
@@ -582,7 +582,7 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
 
   if (isBigRaid) {
     const hpTxt = `${formatCompactNum(Math.max(0, Math.ceil(bs.hp)))} / ${formatCompactNum(Math.max(0, Math.ceil(bs.maxHp)))}`;
-    ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px ${FONT}`;
+    ctx.font = `900 ${tpx(Math.max(9.5, Math.round(10.5 * s)))}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#09090b';
     ctx.lineWidth = 2.8;
@@ -969,7 +969,7 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     rRect(ctx, barX - 1.5, barY - 1.5, barW + 3, 11, 4);
     ctx.stroke();
 
-    ctx.font = '900 9.5px ' + FONT;
+    ctx.font = `900 ${tpx(9.5)}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.6;
@@ -1548,7 +1548,7 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
     ctx.fillStyle = '#facc15';
     rRect(ctx, -bw * 0.5, barY + 1, bw * hpRatio, 4.5, 2);
     ctx.fill();
-    ctx.font = '900 9.5px ' + FONT;
+    ctx.font = `900 ${tpx(9.5)}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.4;
@@ -1779,7 +1779,7 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
   for (let i = 0; i < st.pops.length; i++) {
     const pp = st.pops[i];
     const pt = projectPoint(pp.x, pp.y);
-    const fp = Math.max(10, Math.round(12.5 * pt.s));
+    const fp = tpx(Math.max(10, Math.round(12.5 * pt.s)));
     ctx.font = `800 ${fp}px ${FONT}`;
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 3;
