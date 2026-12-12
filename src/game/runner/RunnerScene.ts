@@ -2,7 +2,7 @@
 // The army stays at a fixed world row and the road scrolls under it (no Phaser camera movement).
 // Design: docs/runner-event-stage.md
 import * as Phaser from 'phaser';
-import { projectPoint, unitPerspScale, MAP_TOP, W, H, FONT } from '../stages';
+import { projectPoint, unitPerspScale, MAP_TOP, W, H, FONT, PROJ_TOP_Y, PROJ_BOT_Y, PROJ_Z_NEAR, PROJ_Z_FAR } from '../stages';
 import type { SaveData } from '../stages';
 import { hasCustomAsset, getAssetBaseScale, getCustomImage } from '../assets';
 import { sfx } from '../audio';
@@ -77,15 +77,21 @@ const WALL_AFTER = 6;
 const SWAY_AMP = 26;
 const FINALE_STOP = 150;
 
+interface EnemyUnitView {
+  x: number;
+  dd: number;
+  share: number;
+  spr: Phaser.GameObjects.Image;
+  tag: Phaser.GameObjects.Text | null;
+  done: boolean;
+  fadeT: number;
+}
+
+/** One wave: single enemies spread down the road, each costing its own share of the wave's loss. */
 interface EnemyView {
   ev: EnemyGroup;
-  xl: number;
-  xr: number;
   loss: number;
-  spots: { x: number; dd: number }[];
-  sprites: Phaser.GameObjects.Image[];
-  label: Phaser.GameObjects.Text;
-  fadeT: number;
+  units: EnemyUnitView[];
 }
 
 interface GateView {
@@ -113,6 +119,14 @@ const THEMES = {
   ambush: { sky: 0x3b4a5e, grass: 0x335c2c, grass2: 0x2a4f24, road: 0x8f7a5a, road2: 0x84704f, curb: 0x4d3b26, wall: 0x6b6156, deco: 0x1f3d1a },
   fortress: { sky: 0xa9b7c9, grass: 0x8d9a7a, grass2: 0x7f8c6d, road: 0xb8b2a6, road2: 0xaaa497, curb: 0x5f5a52, wall: 0x7d776d, deco: 0x6b6f5e },
 } as const;
+
+/** Roadside props per road type (keys 'deco-<road>-<name>'); a few repeat more often. */
+const DECO_SETS: Record<keyof typeof THEMES, string[]> = {
+  standard: ['wall', 'tree', 'post', 'bush', 'tower', 'wall', 'banner', 'rocks', 'tree', 'crates', 'brazier', 'bush'],
+  ambush: ['pine', 'barricade', 'deadtree', 'fern', 'pine', 'fence', 'warbanner', 'boulder', 'pine', 'campfire', 'wheel', 'fern'],
+  fortress: ['wall', 'pillar', 'tower', 'banner', 'wall', 'brazier', 'sandbags', 'cannonballs', 'pillar', 'statue', 'spears', 'wall'],
+};
+const DECO_GAP = 120;
 
 export class RunnerScene extends Phaser.Scene {
   private cb: RunnerCallbacks;
@@ -148,6 +162,12 @@ export class RunnerScene extends Phaser.Scene {
   private dragStartX = 0;
 
   private roadGfx!: Phaser.GameObjects.Graphics;
+  /** Lane dashes and divider walls, drawn over the textured road. */
+  private roadTopGfx!: Phaser.GameObjects.Graphics;
+  /** Perspective-painted road surface from a seamless top-down tile (null when no tile art). */
+  private roadTile: HTMLImageElement | null = null;
+  private sideTile: HTMLImageElement | null = null;
+  private roadCanvas: Phaser.Textures.CanvasTexture | null = null;
   private fxGfx!: Phaser.GameObjects.Graphics;
   private hudGfx!: Phaser.GameObjects.Graphics;
   private crowd: Phaser.GameObjects.Image[] = [];
@@ -165,6 +185,11 @@ export class RunnerScene extends Phaser.Scene {
   private cannon!: Phaser.GameObjects.Image;
   private shot!: Phaser.GameObjects.Image;
   private openGates: Phaser.GameObjects.Image[] = [];
+  /** Screen-size captions over the opening gates, so the effect reads at phone size. */
+  private openGateCaps: Phaser.GameObjects.Text[] = [];
+  /** Pooled roadside decoration images (empty when the art isn't loaded). */
+  private decoImgs: Phaser.GameObjects.Image[] = [];
+  private decoKeys: string[] = [];
   private gateViews: GateView[] = [];
   private enemyViews: EnemyView[] = [];
   private pops: Pop[] = [];
@@ -258,6 +283,7 @@ export class RunnerScene extends Phaser.Scene {
     this.gateViews = [];
     this.enemyViews = [];
     this.openGates = [];
+    this.openGateCaps = [];
     this.bossSlamT = 0;
     this.bossDownT = 0;
     this.crowd = [];
@@ -270,6 +296,21 @@ export class RunnerScene extends Phaser.Scene {
           : 'unit-blue';
 
     this.roadGfx = this.add.graphics().setDepth(0);
+    this.roadTopGfx = this.add.graphics().setDepth(0.6);
+    const roadId = this.plan.road.id as keyof typeof THEMES;
+    this.roadTile = getCustomImage(this, `runner-road-${roadId}`);
+    this.sideTile = getCustomImage(this, `runner-side-${roadId}`);
+    this.roadCanvas = null;
+    if (this.roadTile || this.sideTile) {
+      if (this.textures.exists('rg-road-canvas')) this.textures.remove('rg-road-canvas');
+      this.roadCanvas = this.textures.createCanvas('rg-road-canvas', W, H);
+      if (this.roadCanvas) this.add.image(0, 0, 'rg-road-canvas').setOrigin(0, 0).setDepth(0.5);
+    }
+    this.decoKeys = (DECO_SETS[roadId] ?? DECO_SETS.standard).map((n) => `deco-${roadId}-${n}`).filter((k) => hasCustomAsset(k));
+    this.decoImgs = [];
+    if (this.decoKeys.length) {
+      for (let i = 0; i < 26; i++) this.decoImgs.push(this.add.image(-200, -200, this.decoKeys[0]).setVisible(false));
+    }
     this.fxGfx = this.add.graphics().setDepth(40);
     this.hudGfx = this.add.graphics().setDepth(60);
 
@@ -285,6 +326,22 @@ export class RunnerScene extends Phaser.Scene {
     // Opening gimmick gates (row at d = 0).
     this.plan.offered.forEach((g) => {
       this.openGates.push(this.add.image(-200, -200, this.gimmickGateTex(g)).setOrigin(0.5, 1));
+      const def = GIMMICKS[g];
+      this.openGateCaps.push(
+        this.add
+          .text(-200, -200, `${def.name}\n${def.short}`, {
+            fontFamily: FONT,
+            fontSize: '15px',
+            color: '#fff6d6',
+            align: 'center',
+            backgroundColor: 'rgba(15,20,35,0.86)',
+            padding: { x: 6, y: 4 },
+            lineSpacing: 2,
+          })
+          .setOrigin(0.5, 1)
+          .setDepth(52)
+          .setVisible(false),
+      );
     });
 
     for (const ev of this.plan.events) {
@@ -395,8 +452,11 @@ export class RunnerScene extends Phaser.Scene {
     const next = this.enemyViews.find((v) => !v.ev.done && v.ev.d >= this.dist - 20);
     if (next) {
       next.ev.done = true;
-      next.fadeT = 0.01;
-      next.label.setVisible(false);
+      for (const u of next.units) {
+        if (u.done) continue;
+        u.done = true;
+        u.fadeT = 0.01;
+      }
     }
     this.phase = this.resumePhase;
     this.addPop(`REVIVED +${this.count}`, '#9fe3ff');
@@ -593,10 +653,7 @@ export class RunnerScene extends Phaser.Scene {
       gv.row.ops = modOps(gv.row.baseOps, gv.row.rowIdx, this.plan.road, this.mods);
       gv.row.ops.forEach((op, i) => gv.imgs[i].setTexture(this.gateTex(op)));
     }
-    for (const v of this.enemyViews) {
-      v.loss = enemyLoss(v.ev, this.plan.unitPower, this.mods);
-      v.label.setText(`⚔ −${v.loss}`);
-    }
+    for (const v of this.enemyViews) this.setEnemyShares(v, enemyLoss(v.ev, this.plan.unitPower, this.mods));
     this.openGates.forEach((img, i) => img.setAlpha(i === best ? 1 : 0.35));
     const def = GIMMICKS[g];
     this.gimmickText.setText(`${def.icon} ${def.name}`);
@@ -629,23 +686,23 @@ export class RunnerScene extends Phaser.Scene {
     }
     for (const v of this.enemyViews) {
       if (v.ev.done || this.dist < v.ev.d - 8) continue;
-      v.ev.done = true;
-      const r = this.crowdRadius();
-      const hit = this.armyX + r > v.xl && this.armyX - r < v.xr;
-      if (!hit) {
-        this.addPop('Dodged!', '#d6f0ff');
-        continue;
+      for (const u of v.units) {
+        if (u.done || this.dist < v.ev.d + u.dd - 8) continue;
+        u.done = true;
+        const r = this.crowdRadius() + 12;
+        if (Math.abs(this.armyX - u.x) > r) continue; // slipped past this one
+        u.fadeT = 0.01;
+        if (u.share <= 0) continue;
+        this.count = Math.max(0, this.count - u.share);
+        this.addPop(`−${u.share}`, '#ff8a8a');
+        sfx.hit();
+        for (let i = 0; i < 3; i++) this.addBurst(u.x + (Math.random() - 0.5) * 24, ARMY_WY - 30 - Math.random() * 20, 0xff6b5a);
+        if (this.count <= 0) {
+          this.fail();
+          return;
+        }
       }
-      this.count = Math.max(0, this.count - v.loss);
-      v.fadeT = 0.01;
-      v.label.setVisible(false);
-      this.addPop(`−${v.loss}`, '#ff8a8a');
-      sfx.hit();
-      for (let i = 0; i < 6; i++) this.addBurst(this.armyX + (Math.random() - 0.5) * r * 2, ARMY_WY - 30 - Math.random() * 20, 0xff6b5a);
-      if (this.count <= 0) {
-        this.fail();
-        return;
-      }
+      if (v.units.every((u) => u.done)) v.ev.done = true;
     }
   }
 
@@ -762,36 +819,48 @@ export class RunnerScene extends Phaser.Scene {
       ]);
     g.fillStyle(th.road, 1);
     fillPoly(g, [{ x: p1.x, y: p1.y }, { x: p2.x, y: p2.y }, { x: q3.x, y: q3.y }, { x: q4.x, y: q4.y }]);
+    if (this.roadCanvas) this.paintGround(this.roadCanvas, p1.y);
     // Road tiles scrolling.
     const tile = 60;
-    const t0 = Math.floor((this.dist - 300) / tile) * tile;
-    for (let d = t0; d < this.dist + 900; d += tile) {
-      if (Math.round(d / tile) % 2 !== 0) continue;
-      const y1 = this.wyFor(d);
-      const y2 = this.wyFor(d + tile * 0.5);
-      if (y1 < MAP_TOP || y2 > H) continue;
-      const a1 = projectPoint(ROAD_L, Math.max(MAP_TOP, y2));
-      const a2 = projectPoint(ROAD_R, Math.max(MAP_TOP, y2));
-      const b2 = projectPoint(ROAD_R, Math.min(H, y1));
-      const b1 = projectPoint(ROAD_L, Math.min(H, y1));
-      g.fillStyle(th.road2, 1);
-      fillPoly(g, [{ x: a1.x, y: a1.y }, { x: a2.x, y: a2.y }, { x: b2.x, y: b2.y }, { x: b1.x, y: b1.y }]);
-    }
-    // Lane guide dashes.
-    g.fillStyle(0xffffff, 0.35);
-    const dash = 80;
-    const d0 = Math.floor((this.dist - 300) / dash) * dash;
-    for (let d = d0; d < this.dist + 900; d += dash) {
-      const y1 = this.wyFor(d);
-      const y2 = this.wyFor(d + dash * 0.45);
-      if (y2 < MAP_TOP || y1 > H) continue;
-      for (const x of [DIV1, DIV2]) {
-        const a = projectPoint(x, Math.max(MAP_TOP, y2));
-        const b = projectPoint(x, Math.min(H, y1));
-        g.fillRect(a.x - 1.5 * a.s, a.y, 3 * b.s, Math.max(1, b.y - a.y));
+    if (!this.roadTile) {
+      const t0 = Math.floor((this.dist - 300) / tile) * tile;
+      for (let d = t0; d < this.dist + 900; d += tile) {
+        if (Math.round(d / tile) % 2 !== 0) continue;
+        const y1 = this.wyFor(d);
+        const y2 = this.wyFor(d + tile * 0.5);
+        if (y1 < MAP_TOP || y2 > H) continue;
+        const a1 = projectPoint(ROAD_L, Math.max(MAP_TOP, y2));
+        const a2 = projectPoint(ROAD_R, Math.max(MAP_TOP, y2));
+        const b2 = projectPoint(ROAD_R, Math.min(H, y1));
+        const b1 = projectPoint(ROAD_L, Math.min(H, y1));
+        g.fillStyle(th.road2, 1);
+        fillPoly(g, [{ x: a1.x, y: a1.y }, { x: a2.x, y: a2.y }, { x: b2.x, y: b2.y }, { x: b1.x, y: b1.y }]);
       }
     }
-    // Roadside trees/posts.
+    // Lane guide dashes (over the textured road).
+    this.roadTopGfx.clear();
+    {
+      const g = this.roadTopGfx;
+      g.fillStyle(0xffffff, 0.35);
+      const dash = 80;
+      const d0 = Math.floor((this.dist - 300) / dash) * dash;
+      for (let d = d0; d < this.dist + 900; d += dash) {
+        const y1 = this.wyFor(d);
+        const y2 = this.wyFor(d + dash * 0.45);
+        if (y2 < MAP_TOP || y1 > H) continue;
+        for (const x of [DIV1, DIV2]) {
+          const a = projectPoint(x, Math.max(MAP_TOP, y2));
+          const b = projectPoint(x, Math.min(H, y1));
+          g.fillRect(a.x - 1.5 * a.s, a.y, 3 * b.s, Math.max(1, b.y - a.y));
+        }
+      }
+    }
+    // Roadside props: painted art when loaded, simple tree blobs otherwise.
+    if (this.decoImgs.length) {
+      this.drawDecoImages();
+      this.drawLaneWalls(this.roadTopGfx, th);
+      return;
+    }
     const deco = 140;
     const e0 = Math.floor((this.dist - 300) / deco) * deco;
     for (let d = e0; d < this.dist + 900; d += deco) {
@@ -807,6 +876,67 @@ export class RunnerScene extends Phaser.Scene {
         g.fillCircle(p.x + 7 * p.s, p.y - 14 * p.s, 9 * p.s);
       }
     }
+    this.drawLaneWalls(this.roadTopGfx, th);
+  }
+
+  /**
+   * Paint the ground into a canvas, one thin screen strip at a time: each strip samples the tile
+   * row at its world distance, so the paving recedes and scrolls with the army. The road gets one
+   * tile across its width; the ground beside it repeats a side tile when there is one.
+   */
+  private paintGround(tex: Phaser.Textures.CanvasTexture, yTop: number): void {
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    const span = H - MAP_TOP;
+    const invWy = (y: number): number => {
+      const u = (y - PROJ_TOP_Y) / (PROJ_BOT_Y - PROJ_TOP_Y);
+      const v = (u * PROJ_Z_FAR) / (PROJ_Z_NEAR + u * (PROJ_Z_FAR - PROJ_Z_NEAR));
+      return MAP_TOP + v * span;
+    };
+    const roadW = ROAD_R - ROAD_L;
+    const layers: { tile: HTMLImageElement; x0: number; x1: number; ww: number; ox: number }[] = [];
+    if (this.sideTile) {
+      // World width of one side tile; the ground runs past the screen edges at the far end.
+      layers.push({ tile: this.sideTile, x0: -220, x1: ROAD_L, ww: 150, ox: ROAD_L });
+      layers.push({ tile: this.sideTile, x0: ROAD_R, x1: W + 220, ww: 150, ox: ROAD_R });
+    }
+    if (this.roadTile) layers.push({ tile: this.roadTile, x0: ROAD_L, x1: ROAD_R, ww: roadW, ox: ROAD_L });
+    const step = 3;
+    for (const L of layers) {
+      const tw = L.tile.width;
+      const th = L.tile.height;
+      const k = tw / L.ww; // tile pixels per world unit
+      // Texture row for a screen y: increases down the screen and with distance run.
+      const rowAt = (y: number): number => (invWy(y) - ARMY_WY - this.dist * K) * k;
+      for (let y = Math.max(0, Math.floor(yTop)); y < H; y += step) {
+        const wyMid = invWy(y + step * 0.5);
+        const rTop = rowAt(y);
+        const srcH = Math.max(0.5, rowAt(y + step) - rTop);
+        const src = ((rTop % th) + th) % th;
+        const h1 = Math.min(srcH, th - src);
+        const f = h1 / srcH;
+        // Walk the strip across in whole-tile columns, starting from the layer's anchor x.
+        const c0 = Math.floor((L.x0 - L.ox) / L.ww);
+        const c1 = Math.ceil((L.x1 - L.ox) / L.ww);
+        for (let c = c0; c < c1; c++) {
+          const wa = Math.max(L.x0, L.ox + c * L.ww);
+          const wb = Math.min(L.x1, L.ox + (c + 1) * L.ww);
+          if (wb <= wa) continue;
+          const sx = ((wa - (L.ox + c * L.ww)) / L.ww) * tw;
+          const sw = ((wb - wa) / L.ww) * tw;
+          const xa = projectPoint(wa, wyMid).x;
+          const xb = projectPoint(wb, wyMid).x;
+          if (xb < -2 || xa > W + 2) continue;
+          ctx.drawImage(L.tile, sx, src, sw, h1, xa, y, xb - xa, step * f);
+          if (f < 1) ctx.drawImage(L.tile, sx, 0, sw, Math.max(0.5, srcH - h1), xa, y + step * f, xb - xa, step * (1 - f));
+        }
+      }
+    }
+    tex.refresh();
+  }
+
+  private drawLaneWalls(g: Phaser.GameObjects.Graphics, th: (typeof THEMES)[keyof typeof THEMES]): void {
     // Lane divider walls before each gate row (and the opening row).
     const rows = [0, ...this.gateViews.map((gv) => gv.row.d)];
     for (const d of rows) {
@@ -832,6 +962,34 @@ export class RunnerScene extends Phaser.Scene {
     }
   }
 
+  /** Place pooled prop images along both road edges, picked by distance so they stay put. */
+  private drawDecoImages(): void {
+    let n = 0;
+    const e0 = Math.floor((this.dist - 300) / DECO_GAP) * DECO_GAP;
+    for (let d = e0; d < this.dist + 1000 && n < this.decoImgs.length; d += DECO_GAP) {
+      const idx = Math.round(d / DECO_GAP);
+      for (const side of [0, 1]) {
+        const h = ((idx * 73856093) ^ (side * 19349663)) >>> 0;
+        const dd = d + ((h >>> 8) % 40) - 20;
+        const wy = this.wyFor(dd);
+        if (!this.visibleWy(wy) || n >= this.decoImgs.length) continue;
+        const key = this.decoKeys[(h + side * 5) % this.decoKeys.length];
+        const x = side === 0 ? ROAD_L - 10 - ((h >>> 4) % 14) : ROAD_R + 10 + ((h >>> 4) % 14);
+        const p = projectPoint(x, wy);
+        const img = this.decoImgs[n++];
+        if (img.texture.key !== key) img.setTexture(key);
+        img
+          .setVisible(true)
+          .setOrigin(side === 0 ? 0.92 : 0.08, 0.9)
+          .setFlipX(side === 1)
+          .setPosition(p.x, p.y)
+          .setScale(getAssetBaseScale(this, key) * p.s)
+          .setDepth(10 + p.y / 100);
+      }
+    }
+    for (let i = n; i < this.decoImgs.length; i++) this.decoImgs[i].setVisible(false);
+  }
+
   private placeGateImg(img: Phaser.GameObjects.Image, x: number, wy: number, widthWorld: number): void {
     if (!this.visibleWy(wy)) {
       img.setVisible(false);
@@ -850,6 +1008,17 @@ export class RunnerScene extends Phaser.Scene {
       const x = this.gimmick ? LANE_CX[i] : this.openGateX(i);
       this.placeGateImg(img, x, wy, LANE_W * 0.94);
       if (this.phase === 'run' && this.dist > 30) img.setVisible(false);
+      const cap = this.openGateCaps[i];
+      if (!cap) return;
+      const show = (this.phase === 'preview' || this.phase === 'aim' || this.phase === 'flight') && img.visible;
+      cap.setVisible(show);
+      if (!show) return;
+      const p = projectPoint(x, wy);
+      const maxW = Math.max(90, Math.min(136, LANE_W * p.s - 4));
+      cap.setWordWrapWidth(maxW - 12);
+      cap.setPosition(p.x, img.y - img.displayHeight * 0.96);
+      cap.setScale(Math.min(1, maxW / Math.max(1, cap.width)));
+      cap.setAlpha(img.alpha);
     });
   }
 
@@ -862,29 +1031,28 @@ export class RunnerScene extends Phaser.Scene {
 
   private drawEnemies(dt: number): void {
     for (const v of this.enemyViews) {
-      if (v.fadeT > 0) v.fadeT += dt;
-      const alpha = v.fadeT > 0 ? Math.max(0, 1 - v.fadeT / 0.35) : 1;
-      let topY = Infinity;
-      v.sprites.forEach((spr, i) => {
-        const sp = v.spots[i];
-        const wy = this.wyFor(v.ev.d + sp.dd);
+      v.units.forEach((u, i) => {
+        if (u.fadeT > 0) u.fadeT += dt;
+        const alpha = u.fadeT > 0 ? Math.max(0, 1 - u.fadeT / 0.3) : 1;
+        const wy = this.wyFor(v.ev.d + u.dd);
+        // A unit the army slipped past keeps walking off-screen; a hit one fades.
         if (!this.visibleWy(wy) || alpha <= 0) {
-          spr.setVisible(false);
+          u.spr.setVisible(false);
+          u.tag?.setVisible(false);
           return;
         }
-        const p = projectPoint(sp.x, wy);
+        const p = projectPoint(u.x, wy);
         const bob = Math.sin(this.time.now / 140 + i) * 1.2;
-        spr.setVisible(true);
-        spr.setAlpha(alpha);
-        spr.setPosition(p.x, p.y + bob);
-        spr.setScale(getAssetBaseScale(this, spr.texture.key) * unitPerspScale(p.s) * 0.95);
-        spr.setDepth(10 + p.y / 100);
-        topY = Math.min(topY, p.y - 30 * p.s);
+        const sc = getAssetBaseScale(this, u.spr.texture.key) * unitPerspScale(p.s) * 1.05;
+        u.spr.setVisible(true).setAlpha(alpha).setPosition(p.x, p.y + bob).setScale(sc).setDepth(10 + p.y / 100);
+        if (u.tag) {
+          u.tag
+            .setVisible(alpha > 0.5 && u.fadeT === 0)
+            .setPosition(p.x, p.y + bob - 40 * p.s)
+            .setScale(Math.max(0.55, p.s))
+            .setDepth(45 + p.y / 1000);
+        }
       });
-      if (!v.ev.done && topY < Infinity) {
-        const c = projectPoint((v.xl + v.xr) / 2, this.wyFor(v.ev.d));
-        v.label.setVisible(true).setPosition(c.x, topY - 4).setScale(Math.max(0.6, c.s));
-      } else if (!v.ev.done) v.label.setVisible(false);
     }
   }
 
@@ -1069,32 +1237,42 @@ export class RunnerScene extends Phaser.Scene {
   }
 
   private makeEnemyView(ev: EnemyGroup): EnemyView {
-    let xl = ROAD_L + 6;
-    let xr = ROAD_R - 6;
-    if (ev.lanes && ev.lanes.length) {
-      const lo = Math.min(...ev.lanes);
-      const hi = Math.max(...ev.lanes);
-      xl = ROAD_L + LANE_W * lo + 8;
-      xr = ROAD_L + LANE_W * (hi + 1) - 8;
-    }
-    const loss = enemyLoss(ev, this.plan.unitPower, this.mods);
-    const vis = Math.max(3, Math.min(30, Math.round(loss * 1.2)));
-    const span = xr - xl;
-    const cols = Math.max(2, Math.min(12, Math.round(span / 24)));
-    const spots: { x: number; dd: number }[] = [];
-    for (let i = 0; i < vis; i++) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      spots.push({ x: xl + 10 + ((span - 20) * (col + (row % 2) * 0.5)) / Math.max(1, cols - 0.5), dd: row * 26 });
-    }
     const key = this.redKeyForHp(Math.round(ev.hp / Math.max(1, this.plan.spec.enemyHpMult)));
-    const sprites = spots.map(() => this.add.image(-50, -50, key).setOrigin(0.5, 0.82).setVisible(false));
-    const label = this.add
-      .text(-100, -100, `⚔ −${loss}`, { fontFamily: FONT, fontSize: '22px', color: '#ffd0d0', stroke: '#5a0f0f', strokeThickness: 5 })
-      .setOrigin(0.5, 1)
-      .setDepth(45)
-      .setVisible(false);
-    return { ev, xl, xr, loss, spots, sprites, label, fadeT: 0 };
+    const left = ROAD_L + 18;
+    const span = ROAD_R - ROAD_L - 36;
+    const units: EnemyUnitView[] = ev.units.map((u) => ({
+      x: left + u.u * span,
+      dd: u.dd,
+      share: 0,
+      spr: this.add.image(-50, -50, key).setOrigin(0.5, 0.82).setVisible(false),
+      tag: null,
+      done: false,
+      fadeT: 0,
+    }));
+    const v: EnemyView = { ev, loss: 0, units };
+    this.setEnemyShares(v, enemyLoss(ev, this.plan.unitPower, this.mods));
+    return v;
+  }
+
+  /** Split a wave's loss across its units; each one shows its own cost when it is more than 1. */
+  private setEnemyShares(v: EnemyView, loss: number): void {
+    v.loss = loss;
+    const n = v.units.length;
+    v.units.forEach((u, i) => {
+      u.share = Math.floor(loss / n) + (i < loss % n ? 1 : 0);
+      if (u.share > 1) {
+        if (!u.tag) {
+          u.tag = this.add
+            .text(-100, -100, '', { fontFamily: FONT, fontSize: '18px', color: '#ffd0d0', stroke: '#5a0f0f', strokeThickness: 5 })
+            .setOrigin(0.5, 1)
+            .setVisible(false);
+        }
+        u.tag.setText(`−${u.share}`);
+      } else if (u.tag) {
+        u.tag.destroy();
+        u.tag = null;
+      }
+    });
   }
 
   /** Gate art from the game's own assets: the stone-and-gold arch with the lane banner on top. */
@@ -1256,12 +1434,12 @@ export class RunnerScene extends Phaser.Scene {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(def.icon, tw / 2, archY + archH * 0.55);
     const ly = archY + archH * 0.8;
-    ctx.font = `17px ${FONT}`;
-    const lw = Math.min(tw * 0.62, ctx.measureText(def.short).width + 14);
-    ctx.fillStyle = 'rgba(15,20,35,0.72)';
-    roundRect(ctx, tw / 2 - lw / 2, ly - 13, lw, 26, 9);
+    ctx.font = `24px ${FONT}`;
+    const lw = Math.min(tw * 0.9, ctx.measureText(def.short).width + 16);
+    ctx.fillStyle = 'rgba(15,20,35,0.85)';
+    roundRect(ctx, tw / 2 - lw / 2, ly - 17, lw, 34, 10);
     ctx.fill();
-    this.bannerText(ctx, def.short, tw / 2, ly, tw * 0.58, 17);
+    this.bannerText(ctx, def.short, tw / 2, ly, tw * 0.86, 24);
     tex.refresh();
     return key;
   }
