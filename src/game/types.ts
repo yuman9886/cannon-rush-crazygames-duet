@@ -319,7 +319,7 @@ export interface BattleCallbacks {
   onGoldEarned: (delta: number) => void;
   onHud: (hud: HudSnapshot) => void;
   onFinish: (result: BattleResult) => void;
-  onBanner?: (text: string) => void;
+  onBanner?: (text: string, art?: string) => void;
   onReviveOffer?: (info: ReviveOfferInfo) => void;
   onPlayerMove?: () => void;
   onCardOffer?: (cards: TacticalCardDef[], synergyHints?: Partial<Record<CardKey, SynergyDef>>) => void;

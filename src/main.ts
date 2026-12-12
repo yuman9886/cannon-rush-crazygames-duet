@@ -186,6 +186,8 @@ import {
   cannonView,
   heroView,
   skillView,
+  tacticView,
+  synergyView,
 } from './game/forgeView';
 
 let pendingUpdateVer: string | null = null;
@@ -251,10 +253,6 @@ function uiIconHtml(file: string, cls = 'ui-ic'): string {
   return `<img class="${cls}" src="${UI_ICON_BASE}assets/ui/${file}" alt="" draggable="false" />`;
 }
 const COIN_IC = uiIconHtml('icon-coin.webp');
-/** Card/synergy icon for innerHTML: the coin emoji becomes the WebP coin. */
-function cardIconHtml(icon: string): string {
-  return icon === '🪙' ? COIN_IC : icon;
-}
 const RUBY_IC = uiIconHtml('icon-ruby.webp');
 /** Forge rows whose full description is expanded (tap the stat chips). */
 function setCard(id: string, html: string): void {
@@ -268,6 +266,11 @@ const HERO_ART: Record<HeroKey, string> = {
   lancer: 'units/hero-lancer.webp',
   bannerman: 'units/hero-bannerman.webp',
 };
+/** Tactic card / synergy art; '@hero' is the equipped hero's sprite. */
+function cardArtHtml(art: string, cls: string): string {
+  const file = art === '@hero' ? (HERO_ART[S.equippedHero ?? 'paladin'] ?? HERO_ART.paladin) : art;
+  return uiImg(file, cls);
+}
 const EVO_ICON_FILE: Record<SkillKey, string> = {
   poison: 'evo-poison.webp',
   freeze: 'evo-freeze.webp',
@@ -345,10 +348,11 @@ function clearTimers(): void {
   }
 }
 
-function showBanner(text: string): void {
+function showBanner(text: string, art?: string): void {
   const el = $id('warnBanner');
   if (!el) return;
-  if (text.includes('🪙')) el.innerHTML = escapeHtml(text).split('🪙').join(COIN_IC);
+  if (art) el.innerHTML = `${cardArtHtml(art, 'ui-ic banner-art')} ${escapeHtml(text)}`;
+  else if (text.includes('🪙')) el.innerHTML = escapeHtml(text).split('🪙').join(COIN_IC);
   else el.textContent = text;
   el.classList.remove('hidden');
   if (bannerTimer !== null) window.clearTimeout(bannerTimer);
@@ -1356,7 +1360,7 @@ function appendHudCardChip(card: TacticalCardDef): void {
   const chip = document.createElement('span');
   chip.className = 'hcard-chip';
   chip.dataset.cardId = card.id;
-  chip.innerHTML = `${cardIconHtml(card.icon)} ${card.name}`;
+  chip.innerHTML = `${cardArtHtml(card.art, 'hcard-ic')}<span>${escapeHtml(card.name)}</span>`;
   el.appendChild(chip);
   el.classList.remove('hidden');
 }
@@ -1370,7 +1374,7 @@ function promoteHudSynergyChip(syn: SynergyDef): void {
   }
   const chip = document.createElement('span');
   chip.className = 'hcard-chip is-synergy';
-  chip.textContent = `✨ ${syn.icon} ${syn.name}`;
+  chip.innerHTML = `${cardArtHtml(syn.art, 'hcard-ic')}<span>${escapeHtml(syn.name)}</span>`;
   el.appendChild(chip);
   el.classList.remove('hidden');
 }
@@ -1386,8 +1390,12 @@ function showCardModal(cards: TacticalCardDef[], synergyHints?: Partial<Record<C
     }
     const syn = synergyHints?.[c.id];
     btn.className = syn ? `tcard tc-${c.tone} tcard-syn` : `tcard tc-${c.tone}`;
-    const synBadge = syn ? `<div class="tcard-syn-badge">✨ Synergy → ${syn.icon} ${syn.name}</div>` : '';
-    btn.innerHTML = `<span class="tcard-ico">${cardIconHtml(c.icon)}</span><div class="tcard-body"><div class="tcard-head"><span>${c.name}</span><span class="tcard-tag">${c.tag}</span></div><div class="tcard-desc">${c.desc}</div>${synBadge}</div>`;
+    const synBadge = syn
+      ? `<div class="tcard-syn-badge">${cardArtHtml(syn.art, 'tcard-syn-ic')}<span>Synergy → ${escapeHtml(syn.name)}</span></div>`
+      : '';
+    const view = tacticView(c.id);
+    const chips = view.chips.length || view.badges.length ? renderChips(view) : '';
+    btn.innerHTML = `<span class="tcard-ico">${cardArtHtml(c.art, 'tcard-art')}</span><div class="tcard-body"><div class="tcard-head"><span>${escapeHtml(c.name)}</span><span class="tcard-tag">${c.tag}</span></div>${chips}<div class="tcard-desc">${escapeHtml(view.note)}</div>${synBadge}</div>`;
   }
   $id('game-root')?.classList.add('locked');
   $id('cardModal')?.classList.remove('hidden');
@@ -2953,21 +2961,23 @@ function renderCodex(resetScroll = false): void {
       const cB = CARD_MAP[syn.pair[1]];
       return `<div class="codex-syn-card">
         <div class="codex-formula">
-          <span class="codex-f-pill">${cardIconHtml(cA.icon)} ${escapeHtml(cA.name)}</span>
+          <span class="codex-f-pill">${cardArtHtml(cA.art, 'codex-f-ic')} ${escapeHtml(cA.name)}</span>
           <span class="codex-f-op">+</span>
-          <span class="codex-f-pill">${cardIconHtml(cB.icon)} ${escapeHtml(cB.name)}</span>
+          <span class="codex-f-pill">${cardArtHtml(cB.art, 'codex-f-ic')} ${escapeHtml(cB.name)}</span>
           <span class="codex-f-op">➔</span>
-          <span class="codex-f-pill is-res">${syn.icon} ${escapeHtml(syn.name)}</span>
+          <span class="codex-f-pill is-res">${cardArtHtml(syn.art, 'codex-f-ic')} ${escapeHtml(syn.name)}</span>
         </div>
+        ${renderChips(synergyView(syn.id))}
         <div class="codex-desc">${escapeHtml(syn.desc)}</div>
       </div>`;
     }).join('');
     const cardRows = TACTICAL_CARDS.map(
       (c) => `<div class="codex-tcard tone-${c.tone}">
         <div class="codex-tcard-head">
-          <span class="codex-tcard-name">${cardIconHtml(c.icon)} ${escapeHtml(c.name)}</span>
+          <span class="codex-tcard-name">${cardArtHtml(c.art, 'codex-tcard-ic')} ${escapeHtml(c.name)}</span>
           <span class="codex-tcard-tag">${escapeHtml(c.tag)}</span>
         </div>
+        ${tacticView(c.id).chips.length || tacticView(c.id).badges.length ? renderChips(tacticView(c.id)) : ''}
         <div class="codex-desc">${escapeHtml(c.desc)}</div>
       </div>`,
     ).join('');

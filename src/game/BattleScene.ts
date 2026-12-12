@@ -1155,14 +1155,14 @@ export class BattleScene extends Phaser.Scene {
             break;
         }
         sfx.synergyEvolve();
-        this.cb.onBanner?.(`✨ SYNERGY! ${syn.icon} ${syn.name}!`);
+        this.cb.onBanner?.(`SYNERGY! ${syn.name}!`, syn.art);
         this.cb.onSynergy?.(syn);
       }
     }
 
     if (!evolved) {
       sfx.cardPick();
-      this.cb.onBanner?.(`${card.icon} ${card.name}!`);
+      this.cb.onBanner?.(`${card.name}!`, card.art);
     }
     return card;
   }

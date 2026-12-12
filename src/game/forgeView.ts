@@ -22,6 +22,7 @@ import {
   UPG_MAX_LV,
 } from './stages';
 import type { CannonKey, HeroKey, MasteryKey, SkillKey, UpgradeKey } from './stages';
+import type { CardKey, SynergyKey } from './cards';
 
 export type StatKind = 'dmg' | 'hp' | 'spd' | 'rate' | 'troops' | 'prop' | 'boss' | 'gold' | 'dur' | 'cd';
 export type FxKind = 'clone' | 'freeze' | 'blast' | 'chain' | 'charge' | 'warcry' | 'crit' | 'elite' | 'dot';
@@ -223,4 +224,51 @@ export function skillView(id: SkillKey, lv: number, owned: boolean, evo: boolean
     chips: [c('dmg', `×${st.meteorCount}`, nt && `×${nt.meteorCount}`), c('boss', '×2'), c('cd', secs(def.cd))],
     badges: evoBadge({ k: 'dot', label: 'Burn' }),
   };
+}
+
+// ── Tactic cards (battle draft, HUD, codex) ──
+// Values mirror BattleScene.applyCard; keep them in sync when tuning a card.
+export interface TacticView extends CardView {
+  /** One short line for what the chips can't say. */
+  note: string;
+}
+
+export function tacticView(id: CardKey): TacticView {
+  switch (id) {
+    case 'explosive':
+      return { chips: [c('dmg', '40%')], badges: [{ k: 'blast', label: 'Blast 18%' }], note: 'On kill: small blast hits nearby enemies' };
+    case 'rapid_fire':
+      return { chips: [c('rate', '+15%')], badges: [], note: 'Cannon fires faster' };
+    case 'extra_volley':
+      return { chips: [c('troops', '+35%')], badges: [], note: 'Multi-shot chance' };
+    case 'prop_breaker':
+      return { chips: [c('prop', '+30%')], badges: [], note: 'Castle damage +15%' };
+    case 'skill_haste':
+      return { chips: [c('cd', '-20%')], badges: [], note: 'Skills on cooldown recharge 35% now' };
+    case 'instant_hero':
+      return { chips: [], badges: [], note: 'Your equipped hero joins an open lane now' };
+    case 'instant_barrage':
+      return { chips: [], badges: [{ k: 'blast', label: '3 bombs' }], note: 'Drops on the densest crowd' };
+    case 'chill_aura':
+      return { chips: [], badges: [{ k: 'freeze', label: 'Slow -12%' }], note: 'All enemies, for the whole battle' };
+    case 'gold_rush':
+      return { chips: [c('gold', '+25%')], badges: [], note: 'Gold from kills and the castle' };
+    default:
+      return { chips: [c('spd', '+15%'), c('hp', '+20%')], badges: [], note: 'Troops move faster · heroes & rams get HP' };
+  }
+}
+
+export function synergyView(id: SynergyKey): TacticView {
+  switch (id) {
+    case 'firestorm':
+      return { chips: [c('dmg', '70%')], badges: [{ k: 'blast', label: 'Blast 35%' }, { k: 'chain', label: 'Chain 1' }], note: 'Bigger blasts that chain once' };
+    case 'cavalry':
+      return { chips: [c('troops', '+20%'), c('dmg', '+35%')], badges: [{ k: 'charge', label: 'Knockback' }], note: 'Extra troop through the choke · first clash hits hard' };
+    case 'absolute_zero':
+      return { chips: [], badges: [{ k: 'freeze', label: 'Slow -30%' }], note: 'Frost wave at the choke every 6s' };
+    case 'orbital_strike':
+      return { chips: [c('prop', '+20%')], badges: [{ k: 'blast', label: 'Every 8.5s' }], note: 'Castle +20% · homing strike' };
+    default:
+      return { chips: [c('gold', '×2')], badges: [{ k: 'elite', label: 'Awakened' }], note: 'Hero with lifesteal · support every 20s' };
+  }
 }
