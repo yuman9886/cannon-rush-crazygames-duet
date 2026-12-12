@@ -2415,8 +2415,12 @@ function renderShopModal(): void {
     const adLeft = used < SHOP_FREE_RUBY_DAILY_MAX && adOk;
     const gemFull = S.powerGems >= MAX_POWER_GEMS;
     const canGem = !gemFull && S.rubies >= SHOP_GEM_REFILL_RUBY;
-    body.innerHTML = `
-      <div class="shop-item">${uiImg('ui/icon-ad.webp', 'shop-sup-ic')}<div class="shop-item-main"><div>Free Royal Rubies (+${SHOP_FREE_RUBY_AMT} ${RUBY_IC} · ${used}/${SHOP_FREE_RUBY_DAILY_MAX} today)</div><div class="shop-item-sub">Granted right after the ad · resets daily at midnight</div></div><button type="button" class="${adLeft && !shopRubyAdBusy ? 'b-gold' : 'b-off'}" data-shop-ruby-ad="1"${adLeft && !shopRubyAdBusy ? '' : ' disabled'}>${adLeft ? `${uiImg('ui/icon-ad.webp', 'ui-ic')} Get` : adOk ? 'Used up' : 'Ads unavailable'}</button></div>
+    // The free-ruby ad row is left out entirely while ads can't be served (Basic Launch, AdBlock).
+    const adRow = !adOk
+      ? ''
+      : `
+      <div class="shop-item">${uiImg('ui/icon-ad.webp', 'shop-sup-ic')}<div class="shop-item-main"><div>Free Royal Rubies (+${SHOP_FREE_RUBY_AMT} ${RUBY_IC} · ${used}/${SHOP_FREE_RUBY_DAILY_MAX} today)</div><div class="shop-item-sub">Granted right after the ad · resets daily at midnight</div></div><button type="button" class="${adLeft && !shopRubyAdBusy ? 'b-gold' : 'b-off'}" data-shop-ruby-ad="1"${adLeft && !shopRubyAdBusy ? '' : ' disabled'}>${adLeft ? `${uiImg('ui/icon-ad.webp', 'ui-ic')} Get` : adOk ? 'Used up' : 'Ads unavailable'}</button></div>`;
+    body.innerHTML = `${adRow}
       <div class="shop-item">${uiImg('ui/icon-gem-full.webp', 'shop-sup-ic')}<div class="shop-item-main"><div>Instant Power Gem refill (${S.powerGems}/${MAX_POWER_GEMS})</div><div class="shop-item-sub">${SHOP_GEM_REFILL_RUBY} Royal Rubies → ${MAX_POWER_GEMS}/${MAX_POWER_GEMS} instantly</div></div><button type="button" class="${canGem ? 'b-red' : 'b-off'}" data-shop-gem="1"${canGem ? '' : ' disabled'}>${gemFull ? 'Full' : `${RUBY_IC} ${SHOP_GEM_REFILL_RUBY}`}</button></div>
     `;
   }
