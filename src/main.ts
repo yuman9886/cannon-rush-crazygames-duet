@@ -1054,10 +1054,15 @@ function syncUI(): void {
       const isMax = lv >= MASTERY_MAX_LV;
       setText(`lv_m_${k}`, isMax ? 'Lv.999 MAX' : `Lv.${lv}`);
       const bonusPct = (getMasteryBonus(k, lv) * 100).toFixed(1);
-      const nextPct = (getMasteryNextStep(k, lv) * 100).toFixed(1);
       const label = k === 'atk' ? 'All damage' : k === 'hp' ? 'Troop & hero toughness' : 'All Gold earned';
-      setCard(`desc_m_${k}`, renderCard(masteryView(k, lv), `${label} +${bonusPct}% (next +${nextPct}%)`, `m_${k}`));
       const bulk = masteryBulkCost(lv, masteryBuyMult);
+      const gainPct = ((getMasteryBonus(k, lv + bulk.steps) - getMasteryBonus(k, lv)) * 100).toFixed(1);
+      const nextTxt = isMax
+        ? ''
+        : bulk.steps > 1
+          ? ` (next +${bulk.steps} Lv: +${gainPct}%)`
+          : ` (next +${(getMasteryNextStep(k, lv) * 100).toFixed(1)}%)`;
+      setCard(`desc_m_${k}`, renderCard(masteryView(k, lv, bulk.steps), `${label} +${bonusPct}%${nextTxt}`, `m_${k}`));
       const btn = $id(`buy_m_${k}`);
       if (btn) {
         if (isMax) {

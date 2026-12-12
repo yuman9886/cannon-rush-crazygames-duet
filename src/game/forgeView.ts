@@ -119,10 +119,12 @@ export function eliteGuardView(lv: number): CardView {
   return { chips: [], badges: [{ k: 'elite', label: `Elite ${pct(getEliteGuardChance(lv))}` }] };
 }
 
-export function masteryView(k: MasteryKey, lv: number): CardView {
+/** `steps` = levels bought by one tap (×1 / ×5 / ×10), so the green value shows the total after that purchase. */
+export function masteryView(k: MasteryKey, lv: number, steps = 1): CardView {
   const kind: StatKind = k === 'atk' ? 'dmg' : k === 'hp' ? 'hp' : 'gold';
   const max = lv >= MASTERY_MAX_LV;
-  return { chips: [c(kind, plusPct1(getMasteryBonus(k, lv)), max ? null : plusPct1(getMasteryBonus(k, lv + 1)))], badges: [] };
+  const to = Math.min(MASTERY_MAX_LV, lv + Math.max(1, Math.floor(steps)));
+  return { chips: [c(kind, plusPct1(getMasteryBonus(k, lv)), max ? null : plusPct1(getMasteryBonus(k, to)))], badges: [] };
 }
 
 // ── Cannons ──
