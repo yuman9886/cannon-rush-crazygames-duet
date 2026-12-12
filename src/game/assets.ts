@@ -33,6 +33,8 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-behemoth-slam', path: 'assets/units/boss-behemoth-slam.webp', displayH: 228 },
   { key: 'actor-bastion-walk', path: 'assets/units/boss-bastion-walk.webp', displayH: 160 },
   { key: 'actor-bastion-rear', path: 'assets/units/boss-bastion-rear.webp', displayH: 160 },
+  // Bonus Run road surface tile (seamless, top-down), one per road type when available.
+  { key: 'runner-road-standard', path: 'assets/maps/runner-road-standard.webp', displayH: 512 },
   // Bonus Run roadside decoration, one set per road type.
   { key: 'deco-standard-wall', path: 'assets/props/runner/standard-wall.webp', displayH: 58 },
   { key: 'deco-standard-post', path: 'assets/props/runner/standard-post.webp', displayH: 78 },

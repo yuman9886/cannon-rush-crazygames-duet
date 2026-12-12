@@ -391,4 +391,4 @@ gold    = round(estimateStageRunGold(R) × 0.25 × mult)    // 덤으로 작은 
 
 **첫 기믹 게이트:** 아치 안 설명 글씨를 17 → 24px로 키우고, 조준·발사 중에는 게이트 위에 화면 크기 고정 설명 카드(이름 + 효과, 15px)를 띄워요.
 
-**길가 장식 (2026-12-12):** Yumin이 뽑은 Gemini 시트 3장(테마별 9종)을 잘라 `public/assets/props/runner/<테마>-<이름>.webp`로 넣었어요 (`tools/cut-runner-props.py`). 도로 양옆에 120 간격으로 거리 기반 해시로 골라 배치하고, 오른쪽은 좌우 반전해요. 그림이 없으면 기존 나무 도형으로 대체돼요. 바닥 타일은 아직 기본 색이에요.
+**길가 장식 (2026-12-12):** Yumin이 뽑은 Gemini 시트 3장(테마별 9종)을 잘라 `public/assets/props/runner/<테마>-<이름>.webp`로 넣었어요 (`tools/cut-runner-props.py`). 도로 양옆에 120 간격으로 거리 기반 해시로 골라 배치하고, 오른쪽은 좌우 반전해요. 그림이 없으면 기존 나무 도형으로 대체돼요. 바닥: Standard Road는 사암 타일(`runner-road-standard.webp`, 512)을 화면 3px 줄마다 원근 역산해 캔버스에 그려요. 타일 한 장이 도로 폭 하나예요. Ambush·Fortress는 타일이 오면 `runner-road-<테마>`로 넣기만 하면 돼요.

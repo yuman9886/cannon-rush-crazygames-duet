@@ -2,7 +2,7 @@
 // The army stays at a fixed world row and the road scrolls under it (no Phaser camera movement).
 // Design: docs/runner-event-stage.md
 import * as Phaser from 'phaser';
-import { projectPoint, unitPerspScale, MAP_TOP, W, H, FONT } from '../stages';
+import { projectPoint, unitPerspScale, MAP_TOP, W, H, FONT, PROJ_TOP_Y, PROJ_BOT_Y, PROJ_Z_NEAR, PROJ_Z_FAR } from '../stages';
 import type { SaveData } from '../stages';
 import { hasCustomAsset, getAssetBaseScale, getCustomImage } from '../assets';
 import { sfx } from '../audio';
@@ -162,6 +162,11 @@ export class RunnerScene extends Phaser.Scene {
   private dragStartX = 0;
 
   private roadGfx!: Phaser.GameObjects.Graphics;
+  /** Lane dashes and divider walls, drawn over the textured road. */
+  private roadTopGfx!: Phaser.GameObjects.Graphics;
+  /** Perspective-painted road surface from a seamless top-down tile (null when no tile art). */
+  private roadTile: HTMLImageElement | null = null;
+  private roadCanvas: Phaser.Textures.CanvasTexture | null = null;
   private fxGfx!: Phaser.GameObjects.Graphics;
   private hudGfx!: Phaser.GameObjects.Graphics;
   private crowd: Phaser.GameObjects.Image[] = [];
@@ -290,7 +295,15 @@ export class RunnerScene extends Phaser.Scene {
           : 'unit-blue';
 
     this.roadGfx = this.add.graphics().setDepth(0);
+    this.roadTopGfx = this.add.graphics().setDepth(0.6);
     const roadId = this.plan.road.id as keyof typeof THEMES;
+    this.roadTile = getCustomImage(this, `runner-road-${roadId}`);
+    this.roadCanvas = null;
+    if (this.roadTile) {
+      if (this.textures.exists('rg-road-canvas')) this.textures.remove('rg-road-canvas');
+      this.roadCanvas = this.textures.createCanvas('rg-road-canvas', W, H);
+      if (this.roadCanvas) this.add.image(0, 0, 'rg-road-canvas').setOrigin(0, 0).setDepth(0.5);
+    }
     this.decoKeys = (DECO_SETS[roadId] ?? DECO_SETS.standard).map((n) => `deco-${roadId}-${n}`).filter((k) => hasCustomAsset(k));
     this.decoImgs = [];
     if (this.decoKeys.length) {
@@ -804,39 +817,46 @@ export class RunnerScene extends Phaser.Scene {
       ]);
     g.fillStyle(th.road, 1);
     fillPoly(g, [{ x: p1.x, y: p1.y }, { x: p2.x, y: p2.y }, { x: q3.x, y: q3.y }, { x: q4.x, y: q4.y }]);
+    if (this.roadCanvas && this.roadTile) this.paintRoadTexture(this.roadCanvas, this.roadTile, p1.y, q4.y);
     // Road tiles scrolling.
     const tile = 60;
-    const t0 = Math.floor((this.dist - 300) / tile) * tile;
-    for (let d = t0; d < this.dist + 900; d += tile) {
-      if (Math.round(d / tile) % 2 !== 0) continue;
-      const y1 = this.wyFor(d);
-      const y2 = this.wyFor(d + tile * 0.5);
-      if (y1 < MAP_TOP || y2 > H) continue;
-      const a1 = projectPoint(ROAD_L, Math.max(MAP_TOP, y2));
-      const a2 = projectPoint(ROAD_R, Math.max(MAP_TOP, y2));
-      const b2 = projectPoint(ROAD_R, Math.min(H, y1));
-      const b1 = projectPoint(ROAD_L, Math.min(H, y1));
-      g.fillStyle(th.road2, 1);
-      fillPoly(g, [{ x: a1.x, y: a1.y }, { x: a2.x, y: a2.y }, { x: b2.x, y: b2.y }, { x: b1.x, y: b1.y }]);
+    if (!this.roadCanvas) {
+      const t0 = Math.floor((this.dist - 300) / tile) * tile;
+      for (let d = t0; d < this.dist + 900; d += tile) {
+        if (Math.round(d / tile) % 2 !== 0) continue;
+        const y1 = this.wyFor(d);
+        const y2 = this.wyFor(d + tile * 0.5);
+        if (y1 < MAP_TOP || y2 > H) continue;
+        const a1 = projectPoint(ROAD_L, Math.max(MAP_TOP, y2));
+        const a2 = projectPoint(ROAD_R, Math.max(MAP_TOP, y2));
+        const b2 = projectPoint(ROAD_R, Math.min(H, y1));
+        const b1 = projectPoint(ROAD_L, Math.min(H, y1));
+        g.fillStyle(th.road2, 1);
+        fillPoly(g, [{ x: a1.x, y: a1.y }, { x: a2.x, y: a2.y }, { x: b2.x, y: b2.y }, { x: b1.x, y: b1.y }]);
+      }
     }
-    // Lane guide dashes.
-    g.fillStyle(0xffffff, 0.35);
-    const dash = 80;
-    const d0 = Math.floor((this.dist - 300) / dash) * dash;
-    for (let d = d0; d < this.dist + 900; d += dash) {
-      const y1 = this.wyFor(d);
-      const y2 = this.wyFor(d + dash * 0.45);
-      if (y2 < MAP_TOP || y1 > H) continue;
-      for (const x of [DIV1, DIV2]) {
-        const a = projectPoint(x, Math.max(MAP_TOP, y2));
-        const b = projectPoint(x, Math.min(H, y1));
-        g.fillRect(a.x - 1.5 * a.s, a.y, 3 * b.s, Math.max(1, b.y - a.y));
+    // Lane guide dashes (over the textured road).
+    this.roadTopGfx.clear();
+    {
+      const g = this.roadTopGfx;
+      g.fillStyle(0xffffff, 0.35);
+      const dash = 80;
+      const d0 = Math.floor((this.dist - 300) / dash) * dash;
+      for (let d = d0; d < this.dist + 900; d += dash) {
+        const y1 = this.wyFor(d);
+        const y2 = this.wyFor(d + dash * 0.45);
+        if (y2 < MAP_TOP || y1 > H) continue;
+        for (const x of [DIV1, DIV2]) {
+          const a = projectPoint(x, Math.max(MAP_TOP, y2));
+          const b = projectPoint(x, Math.min(H, y1));
+          g.fillRect(a.x - 1.5 * a.s, a.y, 3 * b.s, Math.max(1, b.y - a.y));
+        }
       }
     }
     // Roadside props: painted art when loaded, simple tree blobs otherwise.
     if (this.decoImgs.length) {
       this.drawDecoImages();
-      this.drawLaneWalls(g, th);
+      this.drawLaneWalls(this.roadTopGfx, th);
       return;
     }
     const deco = 140;
@@ -854,7 +874,46 @@ export class RunnerScene extends Phaser.Scene {
         g.fillCircle(p.x + 7 * p.s, p.y - 14 * p.s, 9 * p.s);
       }
     }
-    this.drawLaneWalls(g, th);
+    this.drawLaneWalls(this.roadTopGfx, th);
+  }
+
+  /**
+   * Paint the road surface into a canvas, one thin screen strip at a time: each strip samples the
+   * tile row at its world distance, so the paving recedes and scrolls with the army.
+   */
+  private paintRoadTexture(tex: Phaser.Textures.CanvasTexture, tile: HTMLImageElement, yTop: number, yBot: number): void {
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    const tw = tile.width;
+    const th = tile.height;
+    const k = tw / (ROAD_R - ROAD_L); // tile pixels per world unit: one tile across the road
+    const span = H - MAP_TOP;
+    const invWy = (y: number): number => {
+      const u = (y - PROJ_TOP_Y) / (PROJ_BOT_Y - PROJ_TOP_Y);
+      const v = (u * PROJ_Z_FAR) / (PROJ_Z_NEAR + u * (PROJ_Z_FAR - PROJ_Z_NEAR));
+      return MAP_TOP + v * span;
+    };
+    // Texture row for a screen y: increases down the screen and with distance run (scrolls toward us).
+    const rowAt = (y: number): number => (invWy(y) - ARMY_WY - this.dist * K) * k;
+    const step = 3;
+    for (let y = Math.max(0, Math.floor(yTop)); y < Math.min(H, yBot); y += step) {
+      const wyMid = invWy(y + step * 0.5);
+      const pl = projectPoint(ROAD_L, wyMid);
+      const pr = projectPoint(ROAD_R, wyMid);
+      const rTop = rowAt(y);
+      const srcH = Math.max(0.5, rowAt(y + step) - rTop);
+      const src = ((rTop % th) + th) % th;
+      const w = pr.x - pl.x;
+      if (src + srcH <= th) ctx.drawImage(tile, 0, src, tw, srcH, pl.x, y, w, step);
+      else {
+        const h1 = th - src;
+        const f = h1 / srcH;
+        ctx.drawImage(tile, 0, src, tw, h1, pl.x, y, w, step * f);
+        ctx.drawImage(tile, 0, 0, tw, Math.max(0.5, srcH - h1), pl.x, y + step * f, w, step * (1 - f));
+      }
+    }
+    tex.refresh();
   }
 
   private drawLaneWalls(g: Phaser.GameObjects.Graphics, th: (typeof THEMES)[keyof typeof THEMES]): void {
