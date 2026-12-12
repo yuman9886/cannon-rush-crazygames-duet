@@ -1054,10 +1054,15 @@ function syncUI(): void {
       const isMax = lv >= MASTERY_MAX_LV;
       setText(`lv_m_${k}`, isMax ? 'Lv.999 MAX' : `Lv.${lv}`);
       const bonusPct = (getMasteryBonus(k, lv) * 100).toFixed(1);
-      const nextPct = (getMasteryNextStep(k, lv) * 100).toFixed(1);
       const label = k === 'atk' ? 'All damage' : k === 'hp' ? 'Troop & hero toughness' : 'All Gold earned';
-      setCard(`desc_m_${k}`, renderCard(masteryView(k, lv), `${label} +${bonusPct}% (next +${nextPct}%)`, `m_${k}`));
       const bulk = masteryBulkCost(lv, masteryBuyMult);
+      const gainPct = ((getMasteryBonus(k, lv + bulk.steps) - getMasteryBonus(k, lv)) * 100).toFixed(1);
+      const nextTxt = isMax
+        ? ''
+        : bulk.steps > 1
+          ? ` (next +${bulk.steps} Lv: +${gainPct}%)`
+          : ` (next +${(getMasteryNextStep(k, lv) * 100).toFixed(1)}%)`;
+      setCard(`desc_m_${k}`, renderCard(masteryView(k, lv, bulk.steps), `${label} +${bonusPct}%${nextTxt}`, `m_${k}`));
       const btn = $id(`buy_m_${k}`);
       if (btn) {
         if (isMax) {
@@ -1066,12 +1071,14 @@ function syncUI(): void {
           btn.className = 'b-off';
         } else {
           const html =
-            bulk.steps > 1 ? `+${bulk.steps} ${COIN_IC} ${formatGold(bulk.cost)}` : `${COIN_IC} ${formatGold(bulk.cost)}`;
+            bulk.steps > 1
+              ? `<span class="bulk-n">+${bulk.steps} Lv</span><span class="bulk-cost">${COIN_IC} ${formatGold(bulk.cost)}</span>`
+              : `${COIN_IC} ${formatGold(bulk.cost)}`;
           if (btn.dataset.html !== html) {
             btn.dataset.html = html;
             btn.innerHTML = html;
           }
-          btn.className = S.gold >= bulk.cost ? 'b-gold' : 'b-off';
+          btn.className = `${S.gold >= bulk.cost ? 'b-gold' : 'b-off'}${bulk.steps > 1 ? ' upg-buy-bulk' : ''}`;
         }
         btn.style.minWidth = '86px';
       }
@@ -2869,7 +2876,7 @@ function renderAchievements(): void {
         : st.claimable
           ? `<button type="button" class="b-gold ach-btn" data-claim-ach="${escapeHtml(def.id)}">${COIN_IC} Claim</button>`
           : '<button type="button" class="b-off ach-btn" disabled>In progress</button>';
-      return `<div class="${rowCls}"><div class="ach-ico">${def.icon}</div><div class="ach-body"><div class="ach-name">${escapeHtml(def.name)}<span class="ach-tier">Lv.${st.lv}</span></div><div class="ach-desc">${escapeHtml(st.desc)}</div><div class="ach-prog-row"><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${pct}%"></div></div><span class="ach-prog-txt">${formatCompactNum(st.cur)} / ${formatCompactNum(st.target)}</span></div></div><div class="ach-act"><span class="ach-rew">+${formatGold(st.reward)} ${COIN_IC}</span>${stackHtml}${btnHtml}</div></div>`;
+      return `<div class="${rowCls}"><div class="ach-ico">${def.icon}</div><div class="ach-body"><div class="ach-name"><span class="ach-name-txt">${escapeHtml(def.name)}</span><span class="ach-tier">Lv.${st.lv}</span></div><div class="ach-desc">${escapeHtml(st.desc)}</div><div class="ach-prog-row"><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${pct}%"></div></div><span class="ach-prog-txt">${formatCompactNum(st.cur)} / ${formatCompactNum(st.target)}</span></div></div><div class="ach-act"><span class="ach-rew">+${formatGold(st.reward)} ${COIN_IC}</span>${stackHtml}${btnHtml}</div></div>`;
     })
     .join('');
 }
