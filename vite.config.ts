@@ -20,6 +20,20 @@ function emitVersionJson(): Plugin {
   }
 }
 
+// Plain <link rel="stylesheet"> without crossorigin: a CDN that sends no CORS header still serves the CSS.
+function plainStylesheetLink(): Plugin {
+  return {
+    name: 'plain-stylesheet-link',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return html.replace(/<link rel="stylesheet" crossorigin /g, '<link rel="stylesheet" ')
+      },
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
@@ -27,7 +41,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(BUILD_ID),
     __GAME_VERSION__: JSON.stringify(GAME_VERSION),
   },
-  plugins: [emitVersionJson()],
+  plugins: [emitVersionJson(), plainStylesheetLink()],
   devtools: {
     // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',

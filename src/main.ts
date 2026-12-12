@@ -182,6 +182,7 @@ import {
   isRewardedAdAvailable,
   onRewardedAvailabilityChange,
   requestMidgameAd,
+  AD_MODE,
 } from './game/ads';
 import { storeGet, storeSet, storeRemove, migrateLocalProgressToCg } from './game/storage';
 import {
@@ -4750,7 +4751,9 @@ function syncGameplayState(): void {
 function syncPcSidePanels(): void {
   const wide = document.body.classList.contains('is-desktop') && window.innerWidth >= SIDE_PANEL_MIN_W;
   const battle = isInBattle() && !runnerActive;
-  $id('pcBannerWrap')?.classList.toggle('hidden', isInBattle());
+  // Basic Launch builds (AD_MODE 'disabled') must not touch the banner API at all: CrazyGames QA rejects any ad call.
+  const adsOn = AD_MODE !== 'disabled';
+  $id('pcBannerWrap')?.classList.toggle('hidden', !adsOn || isInBattle());
   $id('pcBattleSummary')?.classList.toggle('hidden', !battle);
   if (battle) {
     const sp = getSpec(S.stage, S.hard, S.upg.gold);
@@ -4759,6 +4762,7 @@ function syncPcSidePanels(): void {
     setText('pcSumStars', renderStarsText(Math.min(3, S.stars[starKey(S.stage, S.hard)] ?? 0)));
     setText('pcSumGems', globalInfiniteGems ? '∞' : `${S.powerGems}/${MAX_POWER_GEMS}`);
   }
+  if (!adsOn) return;
   if (wide && !battle && isMenuContext()) cgRequestBanner('cgSideBanner', 300, 250);
   else cgClearBanner('cgSideBanner');
 }

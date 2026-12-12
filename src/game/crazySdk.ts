@@ -132,6 +132,8 @@ function safe(fn: (s: CgSdk) => void): void {
 }
 
 export function cgLoadingStart(): void {
+  // Only latch the flag once the SDK is live, so a call made before init finishes is retried later.
+  if (!isCgSdkActive()) return;
   if (loadingActive) return;
   loadingActive = true;
   safe((s) => s.game?.loadingStart?.());
@@ -144,6 +146,8 @@ export function cgLoadingStop(): void {
 }
 
 export function cgGameplayStart(): void {
+  // Only latch the flag once the SDK is live, so a call made before init finishes is retried later.
+  if (!isCgSdkActive()) return;
   if (gameplayActive || adActive) return;
   gameplayActive = true;
   safe((s) => s.game?.gameplayStart?.());
