@@ -120,6 +120,14 @@ const THEMES = {
   fortress: { sky: 0xa9b7c9, grass: 0x8d9a7a, grass2: 0x7f8c6d, road: 0xb8b2a6, road2: 0xaaa497, curb: 0x5f5a52, wall: 0x7d776d, deco: 0x6b6f5e },
 } as const;
 
+/** Roadside props per road type (keys 'deco-<road>-<name>'); a few repeat more often. */
+const DECO_SETS: Record<keyof typeof THEMES, string[]> = {
+  standard: ['wall', 'tree', 'post', 'bush', 'tower', 'wall', 'banner', 'rocks', 'tree', 'crates', 'brazier', 'bush'],
+  ambush: ['pine', 'barricade', 'deadtree', 'fern', 'pine', 'fence', 'warbanner', 'boulder', 'pine', 'campfire', 'wheel', 'fern'],
+  fortress: ['wall', 'pillar', 'tower', 'banner', 'wall', 'brazier', 'sandbags', 'cannonballs', 'pillar', 'statue', 'spears', 'wall'],
+};
+const DECO_GAP = 120;
+
 export class RunnerScene extends Phaser.Scene {
   private cb: RunnerCallbacks;
   private stage = 1;
@@ -173,6 +181,9 @@ export class RunnerScene extends Phaser.Scene {
   private openGates: Phaser.GameObjects.Image[] = [];
   /** Screen-size captions over the opening gates, so the effect reads at phone size. */
   private openGateCaps: Phaser.GameObjects.Text[] = [];
+  /** Pooled roadside decoration images (empty when the art isn't loaded). */
+  private decoImgs: Phaser.GameObjects.Image[] = [];
+  private decoKeys: string[] = [];
   private gateViews: GateView[] = [];
   private enemyViews: EnemyView[] = [];
   private pops: Pop[] = [];
@@ -279,6 +290,12 @@ export class RunnerScene extends Phaser.Scene {
           : 'unit-blue';
 
     this.roadGfx = this.add.graphics().setDepth(0);
+    const roadId = this.plan.road.id as keyof typeof THEMES;
+    this.decoKeys = (DECO_SETS[roadId] ?? DECO_SETS.standard).map((n) => `deco-${roadId}-${n}`).filter((k) => hasCustomAsset(k));
+    this.decoImgs = [];
+    if (this.decoKeys.length) {
+      for (let i = 0; i < 26; i++) this.decoImgs.push(this.add.image(-200, -200, this.decoKeys[0]).setVisible(false));
+    }
     this.fxGfx = this.add.graphics().setDepth(40);
     this.hudGfx = this.add.graphics().setDepth(60);
 
@@ -816,7 +833,12 @@ export class RunnerScene extends Phaser.Scene {
         g.fillRect(a.x - 1.5 * a.s, a.y, 3 * b.s, Math.max(1, b.y - a.y));
       }
     }
-    // Roadside trees/posts.
+    // Roadside props: painted art when loaded, simple tree blobs otherwise.
+    if (this.decoImgs.length) {
+      this.drawDecoImages();
+      this.drawLaneWalls(g, th);
+      return;
+    }
     const deco = 140;
     const e0 = Math.floor((this.dist - 300) / deco) * deco;
     for (let d = e0; d < this.dist + 900; d += deco) {
@@ -832,6 +854,10 @@ export class RunnerScene extends Phaser.Scene {
         g.fillCircle(p.x + 7 * p.s, p.y - 14 * p.s, 9 * p.s);
       }
     }
+    this.drawLaneWalls(g, th);
+  }
+
+  private drawLaneWalls(g: Phaser.GameObjects.Graphics, th: (typeof THEMES)[keyof typeof THEMES]): void {
     // Lane divider walls before each gate row (and the opening row).
     const rows = [0, ...this.gateViews.map((gv) => gv.row.d)];
     for (const d of rows) {
@@ -855,6 +881,34 @@ export class RunnerScene extends Phaser.Scene {
         g.fillRect(b.x - 4 * b.s, b.y - hb, 8 * b.s, 3 * b.s);
       }
     }
+  }
+
+  /** Place pooled prop images along both road edges, picked by distance so they stay put. */
+  private drawDecoImages(): void {
+    let n = 0;
+    const e0 = Math.floor((this.dist - 300) / DECO_GAP) * DECO_GAP;
+    for (let d = e0; d < this.dist + 1000 && n < this.decoImgs.length; d += DECO_GAP) {
+      const idx = Math.round(d / DECO_GAP);
+      for (const side of [0, 1]) {
+        const h = ((idx * 73856093) ^ (side * 19349663)) >>> 0;
+        const dd = d + ((h >>> 8) % 40) - 20;
+        const wy = this.wyFor(dd);
+        if (!this.visibleWy(wy) || n >= this.decoImgs.length) continue;
+        const key = this.decoKeys[(h + side * 5) % this.decoKeys.length];
+        const x = side === 0 ? ROAD_L - 10 - ((h >>> 4) % 14) : ROAD_R + 10 + ((h >>> 4) % 14);
+        const p = projectPoint(x, wy);
+        const img = this.decoImgs[n++];
+        if (img.texture.key !== key) img.setTexture(key);
+        img
+          .setVisible(true)
+          .setOrigin(side === 0 ? 0.92 : 0.08, 0.9)
+          .setFlipX(side === 1)
+          .setPosition(p.x, p.y)
+          .setScale(getAssetBaseScale(this, key) * p.s)
+          .setDepth(10 + p.y / 100);
+      }
+    }
+    for (let i = n; i < this.decoImgs.length; i++) this.decoImgs[i].setVisible(false);
   }
 
   private placeGateImg(img: Phaser.GameObjects.Image, x: number, wy: number, widthWorld: number): void {
