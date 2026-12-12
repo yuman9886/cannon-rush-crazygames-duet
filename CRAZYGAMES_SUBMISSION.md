@@ -11,7 +11,7 @@
 - 연령: PEGI 12 기준에 맞는지 제출 전에 확인 (만화풍 전투 게임).
 
 ## 표지와 영상 (`store-assets/`)
-- 표지 3장: `cover-landscape-1920x1080.png`, `cover-portrait-800x1200.png`, `cover-square-800x800.png` (게임 아트로 만든 초안).
+- 표지 3장: `cover-landscape-1920x1080.png`, `cover-portrait-800x1200.png`, `cover-square-800x800.png` (Gemini 최종 아트에 기존 로고 합성, 원본은 `gemini-final-*.jpg`).
 - 미리보기 영상 2개는 직접 녹화가 필요합니다: 15~20초, 1080p 가로(16:9)와 세로(2:3), 소리 없음, 첫 프레임은 표지, "Play now" 같은 문구 금지.
 
 ## 광고 동작 (CrazyGames 규칙 반영)
